@@ -163,7 +163,8 @@ release SAVE
 wait 300
 expect proj.3 2
 expect proj_same 3
-# 10 two saves asked at once, right after a take (the ring writes the tape meanwhile): both are kept, in turn
+# 10 two saves asked at once, right after a take (the ring writes the tape meanwhile): both are kept, in turn. P3 is
+#    the project in hand, so each asks SAVE OVER first and its key again saves (K2)
 tap REC
 wait 100
 key 14 down
@@ -178,6 +179,14 @@ wait 40
 key 1 down
 wait 40
 key 1 up
+wait 40
+key 1 down
+wait 40
+key 1 up
+wait 40
+key 3 down
+wait 40
+key 3 up
 wait 40
 key 3 down
 wait 40
@@ -224,3 +233,122 @@ unsaid TEMPO
 turn SELECT 1
 wait 600
 said TEMPO
+# 13 saving over a project (docs/PLAN-project-keys.md K2): over the project you're in (the last saved or loaded: P4
+#    now) it saves at once; over another that holds something it asks SAVE OVER P2? AGAIN, and the same keys within
+#    three seconds save; a key played in between, or three seconds gone, keeps it
+press SAVE
+press EDIT
+wait 50
+key 8 down
+wait 50
+key 8 up
+release EDIT
+release SAVE
+wait 100
+expect toast SAVING_P4
+wait 1500
+expect proj_same 4
+turn K1 3
+wait 300
+press SAVE
+press EDIT
+wait 50
+key 3 down
+wait 50
+key 3 up
+release EDIT
+release SAVE
+wait 100
+expect toast SAVE_OVER_P2?_AGAIN
+key 14 down
+wait 100
+key 14 up
+wait 1500
+expect proj_saves 7
+press SAVE
+press EDIT
+wait 50
+key 3 down
+wait 50
+key 3 up
+release EDIT
+release SAVE
+wait 100
+expect toast SAVE_OVER_P2?_AGAIN
+press SAVE
+press EDIT
+wait 50
+key 3 down
+wait 50
+key 3 up
+release EDIT
+release SAVE
+wait 100
+expect toast SAVING_P2
+wait 1500
+expect proj_saves 8
+expect proj_same 2
+# 14 a load makes that project the one you're in: SAVE + F# loads P1, then SAVE + EDIT + F# saves at once and
+#    SAVE + EDIT + A# asks; asked, and three seconds gone, it asks again
+press SAVE
+wait 50
+key 1 down
+wait 50
+key 1 up
+release SAVE
+wait 300
+expect toast P1_LOADED
+turn K1 3
+wait 300
+press SAVE
+press EDIT
+wait 50
+key 1 down
+wait 50
+key 1 up
+release EDIT
+release SAVE
+wait 100
+expect toast SAVING_P1
+wait 1500
+press SAVE
+press EDIT
+wait 50
+key 5 down
+wait 50
+key 5 up
+release EDIT
+release SAVE
+wait 3200
+press SAVE
+press EDIT
+wait 50
+key 5 down
+wait 50
+key 5 up
+release EDIT
+release SAVE
+wait 100
+expect toast SAVE_OVER_P3?_AGAIN
+expect proj_saves 9
+# 15 CLEAR ALL: a new song, so saving it over P1 (the project you were in) asks first
+key 14 down
+wait 50
+key 14 up
+press REC
+wait 3300
+release REC
+wait 200
+tap REC
+wait 300
+expect toast TAPE_CLEARED
+press SAVE
+press EDIT
+wait 50
+key 1 down
+wait 50
+key 1 up
+release EDIT
+release SAVE
+wait 100
+expect toast SAVE_OVER_P1?_AGAIN

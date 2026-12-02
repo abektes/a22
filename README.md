@@ -136,7 +136,9 @@ included, except TUNE and BRIGHT, which stay with the unit. The keys are the fir
 F#, G#, A# and C# for projects 1 to 4.
 
 - **SAVE + EDIT + the key** saves what plays to that project: **SAVING P2**, then **P2 SAVED**. It works while the tape
-  plays, but not while a take goes in (**RECORDING**).
+  plays, but not while a take goes in (**RECORDING**). Saving back to the project you're in (the one you last saved to
+  or loaded) goes straight in. Over another project that holds something, the screen asks **SAVE OVER P3? AGAIN**
+  first: the same keys within three seconds save, and anything else keeps that project as it is.
 - **SAVE + the key** saves to an empty project, as to an empty snapshot. A project that holds something it loads,
   with the tape stopped (**STOP TAPE FIRST** otherwise, **REC ARMED** while REC waits for its first key). If what
   plays has changed since it was last saved to a project or loaded from one, the screen asks **LOAD P2? AGAIN**: the

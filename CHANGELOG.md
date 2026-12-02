@@ -10,6 +10,10 @@ Not released yet. The project keys (docs/PLAN-project-keys.md).
 **Projects**
 - **SAVE + the key** on an empty project saves to it, as SAVE + a white key does to an empty snapshot; on a project
   that holds something it loads, as before. `P2 EMPTY` is gone from that gesture. `tests/projpanel.txt`.
+- Saving over another project asks first: **SAVE + EDIT + the key** on a project that holds something and isn't the
+  one you're in (the last saved to or loaded) says `SAVE OVER P3? AGAIN`, and the same keys within three seconds save.
+  Saving back to the project you're in, or to an empty one, goes straight in. A project a computer writes, or that is
+  deleted, or a tape cleared with CLEAR ALL, leaves you in no project. `tests/projpanel.txt`, `tests/projfiles.py`.
 
 ## 0.8.0
 

@@ -489,8 +489,12 @@ static SMALL void toast(const char *a, int num, int has_num, const char *b, int 
 static int proj_req, proj_req_p;                 /* an ask not yet taken: 1 save, 2 load; its project */
 static uint32_t proj_have;                       /* bit p: project p holds a record */
 static int proj_saving = -1;                     /* the project being saved, -1 none */
-static int proj_ask = -1;                        /* LOAD P? AGAIN asked: the project, -1 none */
+static int proj_ask = -1;                        /* LOAD P? AGAIN or SAVE OVER P? AGAIN asked: the project, -1 none */
+static int proj_ask_save;                        /* which: 1 SAVE OVER, 0 LOAD */
 static uint32_t proj_ask_ms;
+static int proj_cur = -1;                        /* the project you're in: the last saved to or loaded, -1 none (a
+                                                  * save over it asks nothing, over another one that holds
+                                                  * something it asks first: docs/PLAN-project-keys.md K2) */
 static int proj_changed = 1, proj_known;         /* the work changed since the last project save or load */
 static uint32_t proj_gen;                        /* and the tape's generation then */
 static char proj_said[24];
@@ -520,6 +524,14 @@ static SMALL void proj_key(int p, int save)
     }
     if (save || !(proj_have >> p & 1u)) {        /* (an empty project: SAVE + key saves to it, as to an empty
                                                   * snapshot) */
+        if ((proj_have >> p & 1u) && p != proj_cur &&
+            !(proj_ask == p && proj_ask_save && now - proj_ask_ms < 3000u)) {
+            proj_ask = p;                        /* (over another project's work: asked first) */
+            proj_ask_save = 1;
+            proj_ask_ms = now;
+            proj_toast("SAVE OVER P", p, "? AGAIN");
+            return;
+        }
         proj_req = 1;
         proj_req_p = p;
         proj_ask = -1;
@@ -534,8 +546,9 @@ static SMALL void proj_key(int p, int save)
         proj_toast("STOP TAPE FIRST", -1, 0);
         return;
     }
-    if (proj_work_changed() && !(proj_ask == p && now - proj_ask_ms < 3000u)) {
+    if (proj_work_changed() && !(proj_ask == p && !proj_ask_save && now - proj_ask_ms < 3000u)) {
         proj_ask = p;
+        proj_ask_save = 0;
         proj_ask_ms = now;
         proj_toast("LOAD P", p, "? AGAIN");
         return;
@@ -562,17 +575,22 @@ void h1_proj_news(uint32_t have, int saving)
     }
     proj_have = have;
     proj_saving = saving;
+    if (proj_cur >= 0 && !(have >> proj_cur & 1u))
+        proj_cur = -1;                           /* (deleted, from the panel or a computer) */
 }
 
 SMALL void h1_proj_done(int kind, int p, int ok)
 {
-    if (kind == 3) {                             /* (a computer wrote it: the work that plays is as it was) */
+    if (kind == 3) {                             /* (a computer wrote it: the work that plays is as it was, and no
+                                                  * longer the project's) */
+        if (p == proj_cur) proj_cur = -1;
         proj_toast("P", p, " FROM USB");
         return;
     }
     if (ok) {
         proj_changed = 0;
         proj_gen = eng_loop_gen();
+        proj_cur = p;
     }
     if (kind == 1)
         proj_toast("P", p, ok ? " SAVED" : " NOT SAVED");
@@ -1058,6 +1076,7 @@ SMALL void h1_button(int btn, int down)
             btn_fired[btn] = 1;                  /* (its release and holds do nothing more) */
             eng_post(EV_CLEAR, 0);
             toast("TAPE CLEARED", 0, 0, 0, -1);
+            proj_cur = -1;                       /* (a new song: saving it over the last project asks) */
             clear_all_answer = 2;
             return;
         }
