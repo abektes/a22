@@ -39,13 +39,13 @@ Decided 2026-12-02: the owner took all four as recommended.
 
 ## Steps
 
-- [ ] **K1. SAVE + key on an empty project saves** (`proj_key`, `core/ui.c`).
+- [x] **K1. SAVE + key on an empty project saves** (`proj_key`, `core/ui.c`).
   - An empty project (`proj_have` bit clear) takes SAVE + key as a save: `SAVING P2`, then `P2 SAVED`, as SAVE +
     EDIT + key does now. A full one loads as before.
   - It saves while the tape plays, as SAVE + EDIT does, but not while a take goes in (`RECORDING`).
   - **Host tests:** `tests/projpanel.txt`: SAVE + G# on an empty P2 saves it (`proj.2`, the toast said); again, it
     loads P2 (the question first if the work changed); SAVE + EDIT + G# still saves.
-- [ ] **K2. A question before saving over another project** (decision 1).
+- [x] **K2. A question before saving over another project** (decision 1).
   - `core/ui.c` keeps the project you're in: `proj_cur`, set when a save or a load of a project is done (`h1_proj_done`
     kinds 1 and 2), -1 at the start, after CLEAR ALL, and when that project is deleted. A computer writing a project
     (kind 3) doesn't change it.
@@ -57,6 +57,9 @@ Decided 2026-12-02: the owner took all four as recommended.
   - **Host tests:** `tests/projpanel.txt`: save P1, then SAVE + EDIT + F# saves at once; SAVE + EDIT + G# over a
     full P2 asks, and the next key played keeps P2 (its bytes unchanged, `proj_same`); asked and pressed again within
     three seconds, it saves; after three seconds it asks again. A load makes that project `proj_cur`.
+  - Done (`0e5cf2a`): as planned, and the load's and the save's questions are told apart (`proj_ask_save`), so one
+    never confirms the other. A computer writing the project you're in also leaves you in none (it no longer holds
+    what plays). Tests: `tests/projpanel.txt` cases 13 to 15 (CLEAR ALL too), `tests/projfiles.py`.
 - [ ] **K3. Delete on the panel** (decisions 2 and 3).
   - `core/ui.c`: with SAVE held, REC pressed takes no tap and no hold (`btn_fired[H1_BTN_REC] = 3`). SAVE + REC +
     a project's key asks `DELETE P2? AGAIN`; again within three seconds, `h1_proj_take` gives a delete (kind 3). An
