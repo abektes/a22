@@ -518,15 +518,12 @@ static SMALL void proj_key(int p, int save)
         proj_toast("RECORDING", -1, 0);
         return;
     }
-    if (save) {
+    if (save || !(proj_have >> p & 1u)) {        /* (an empty project: SAVE + key saves to it, as to an empty
+                                                  * snapshot) */
         proj_req = 1;
         proj_req_p = p;
         proj_ask = -1;
         proj_toast("SAVING P", p, 0);
-        return;
-    }
-    if (!(proj_have >> p & 1u)) {
-        proj_toast("P", p, " EMPTY");
         return;
     }
     if (seq.loop_state == LOOP_ARMED) {          /* (REC armed, waiting for its first key: the tape is stopped) */

@@ -3,6 +3,14 @@
 A22's own history starts here. It is derived from h1 as of its 0.3.0; h1's history is in
 [jakehandy/h1's CHANGELOG](https://github.com/jakehandy/h1/blob/main/CHANGELOG.md).
 
+## 0.8.1
+
+Not released yet. The project keys (docs/PLAN-project-keys.md).
+
+**Projects**
+- **SAVE + the key** on an empty project saves to it, as SAVE + a white key does to an empty snapshot; on a project
+  that holds something it loads, as before. `P2 EMPTY` is gone from that gesture. `tests/projpanel.txt`.
+
 ## 0.8.0
 
 Identity `FM-1_4122000800`. Released 2026-12-02. Chord pads and a chord loop for the DAW, four projects kept on the

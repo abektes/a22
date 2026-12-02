@@ -1,5 +1,5 @@
-# Projects on the panel (docs/PLAN-projects.md P3): SAVE + F#, G#, A#, C# (keys 1, 3, 5, 8) loads project 1..4,
-# SAVE + EDIT + the key saves to it. A load over changed work asks first (the same keys again within three seconds),
+# Projects on the panel (docs/PLAN-projects.md P3): SAVE + F#, G#, A#, C# (keys 1, 3, 5, 8) loads project 1..4, or
+# saves to it when it is empty (docs/PLAN-project-keys.md K1); SAVE + EDIT + the key saves to it. A load over changed work asks first (the same keys again within three seconds),
 # a load while the tape plays and anything while a take goes in is refused, and with SAVE held the black keys that
 # hold a project are lit. Run by tests/run_tests.sh in fm1-base's host simulator: ./build.sh --host, then
 # app/build/host/a22_host tests/projpanel.txt app/build/host
@@ -34,15 +34,18 @@ release SAVE
 wait 300
 expect proj.1 0
 expect proj_same 1
-# 2  SAVE + G#: P2 holds nothing
+# 2  SAVE + G# on an empty P2 saves it, as SAVE + key does an empty snapshot (docs/PLAN-project-keys.md K1)
 press SAVE
 wait 50
 key 3 down
 wait 50
+expect toast SAVING_P2
 key 3 up
 release SAVE
-wait 100
-expect toast P2_EMPTY
+wait 400
+expect toast P2_SAVED
+expect proj.2 1
+expect proj_same 2
 # 3  SAVE + F# with nothing changed since the save: loaded at once
 press SAVE
 wait 50
@@ -146,7 +149,7 @@ wait 1500
 tap PLAY
 wait 500
 expect proj.3 -1
-# 9  SAVE + EDIT + A#: P3 saved; SAVE held lights F# and A#
+# 9  SAVE + EDIT + A#: P3 saved; SAVE held lights F#, G# and A#
 press SAVE
 press EDIT
 wait 50
@@ -155,10 +158,10 @@ wait 50
 key 5 up
 release EDIT
 wait 800
-expect key_leds 0x22
+expect key_leds 0x2a
 release SAVE
 wait 300
-expect proj.3 1
+expect proj.3 2
 expect proj_same 3
 # 10 two saves asked at once, right after a take (the ring writes the tape meanwhile): both are kept, in turn
 tap REC
