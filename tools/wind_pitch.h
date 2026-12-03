@@ -19,7 +19,13 @@ static float wp_buf[WP_N];
 
 /* Holds KEY (a MIDI note: the engine adds the algorithm's octave) on ALGO with knobs K (0..1) at velocity VEL, and
  * reads it against SOUNDING, the pitch it should sound (MIDI). */
+static WindHeard wind_hear_bent(int algo, int key, double sounding, const float k[4], int vel, float bend);
 static WindHeard wind_hear(int algo, int key, double sounding, const float k[4], int vel)
+{
+    return wind_hear_bent(algo, key, sounding, k, vel, 0.0f);
+}
+/* the same with the pitch bent (GLO's TUNE, a glide, the LFO on pitch): SOUNDING is then where it should sound */
+static WindHeard wind_hear_bent(int algo, int key, double sounding, const float k[4], int vel, float bend)
 {
     static Voice v;
     static double rr[4096];
@@ -35,6 +41,7 @@ static WindHeard wind_hear(int algo, int key, double sounding, const float k[4],
     b.sr = 44100.0f;
     b.isr = 1.0f / 44100.0f;
     b.vel_sens = 0.6f;
+    b.bend = bend;
     inst_wind.block(&b);
     v.stage = 3;
     v.gate = 1;

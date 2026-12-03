@@ -1,8 +1,10 @@
 /* The saxes' bands (core/inst_wind.c, SAX_BAND): a sax plays the note itself only in a narrow band of pressure just
  * over the pressure where it starts to sound, and the band moves from semitone to semitone. For each sax algorithm and
- * each semitone of its range, this plays the note at pressures 1.00 to 1.30 times its onset, under eight conditions
- * (its home knobs; BREATH, REED and VIBRATO at their ends; velocity 1 and 127, which set how fast the breath comes in),
- * and keeps the longest run of pressures where all eight play the note itself within 5 cents. It prints the table, the
+ * each semitone of its range, this plays the note at pressures 1.00 to 1.30 times its onset, under fourteen conditions
+ * (its home knobs; BREATH, REED and VIBRATO at their ends; velocity 1 and 127, which set how fast the breath comes in;
+ * the four corners of BREATH and REED with VIBRATO at 100; the pitch bent a third of a semitone either way, as TUNE,
+ * a glide or the LFO bend it), and keeps the longest run of pressures where all of them play the note itself within
+ * 5 cents. It prints the table, the
  * middle third of each run, tried at five points within it as well (else the run's centre alone); a semitone with no
  * run of three is named (its range should end before it).
  *
@@ -18,6 +20,7 @@
 #define WIND 14
 #define SAX_N 46
 #define NM 31                                    /* 1.00 .. 1.30 */
+#define NC 14                                    /* the conditions */
 int wind_test_octave(int algo);
 f32 wind_test_sounding(int algo, int key);
 void wind_test_sax_m(f32 m);
@@ -31,16 +34,19 @@ int main(void)
     printf("static const uint8_t SAX_BAND[3][SAX_N][2] = {\n");
     for (a = 0; a < 3; a++) {
         uint8_t home[4];
-        float k[8][4];
-        int vel[8], c, lo, hi, s, i, oct = wind_test_octave(a);
+        float k[NC][4], bend[NC];
+        int vel[NC], c, lo, hi, s, i, oct = wind_test_octave(a);
         uint8_t band[SAX_N][2];
         knobs_home(WIND, a, home);
-        for (c = 0; c < 8; c++) {
+        for (c = 0; c < NC; c++) {
             for (i = 0; i < 4; i++) k[c][i] = (float)home[i] * 0.01f;
             vel[c] = 64;
+            bend[c] = 0.0f;
         }
         k[1][0] = 0.0f; k[2][0] = 1.0f; k[3][1] = 0.0f; k[4][1] = 1.0f; k[5][2] = 1.0f;
         vel[6] = 1; vel[7] = 127;
+        for (c = 8; c < 12; c++) { k[c][0] = (float)((c - 8) & 1); k[c][1] = (float)((c - 8) >> 1); k[c][2] = 1.0f; }
+        bend[12] = -0.33f; bend[13] = 0.33f;
         wind_test_range(a, &lo, &hi);
         for (s = 0; s < SAX_N; s++) { band[s][0] = 10; band[s][1] = 30; }
         for (s = lo; s <= hi && s - lo < SAX_N; s++) {
@@ -48,8 +54,10 @@ int main(void)
             for (m = 0; m < NM; m++) {
                 ok[m] = 1;                       /* (every condition plays the note itself at this pressure) */
                 wind_test_sax_m(1.0f + 0.01f * (float)m);
-                for (c = 0; c < 8 && ok[m]; c++) {
-                    WindHeard h = wind_hear(a, s - 12 * oct, s, k[c], vel[c]);
+                for (c = 0; c < NC && ok[m]; c++) {
+                    WindHeard h;
+                    if (s + bend[c] < (float)lo) continue;   /* (bent under the range: folds up, as it should) */
+                    h = wind_hear_bent(a, s - 12 * oct, s + bend[c], k[c], vel[c], bend[c]);
                     ok[m] = h.reg == WP_OWN && fabs(h.cents) <= 5.0;
                 }
             }
@@ -64,8 +72,10 @@ int main(void)
                 int q, held = 1;
                 for (q = 0; q <= 4 && held; q++) {           /* and five points within it, between the steps, held */
                     wind_test_sax_m(1.0f + 0.01f * ((float)m0 + (float)(m1 - m0) * (float)q * 0.25f));
-                    for (c = 0; c < 8 && held; c++) {
-                        WindHeard h = wind_hear(a, s - 12 * oct, s, k[c], vel[c]);
+                    for (c = 0; c < NC && held; c++) {
+                        WindHeard h;
+                    if (s + bend[c] < (float)lo) continue;   /* (bent under the range: folds up, as it should) */
+                    h = wind_hear_bent(a, s - 12 * oct, s + bend[c], k[c], vel[c], bend[c]);
                         held = h.reg == WP_OWN && fabs(h.cents) <= 5.0;
                     }
                 }

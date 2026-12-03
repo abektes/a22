@@ -2,7 +2,8 @@
  *
  *   in tune        every algorithm, keys F2 to G6 every four semitones (-DWIND_STEP=1: every one; the keyboard at
  *                  OCT -1 to +1), at its home knobs, velocities 1, 64 and 127, at velocity 64 with BREATH and REED
- *                  at each end, and with VIBRATO at 100 alone and with BREATH at each end: it sounds, in its own
+ *                  at each end, with VIBRATO at 100 alone and with BREATH at each end, and bent a third of a
+ *                  semitone either way (TUNE, a glide, the LFO on pitch): it sounds, in its own
  *                  register (not an octave or a twelfth up), within 5 cents. The saxes play their own register only
  *                  in a narrow band of pressure over where they start to sound: this holds their table (SAX_BAND)
  *                  as well as the tuning
@@ -42,12 +43,18 @@ static void home(int a, float k[4])
 }
 
 /* ---- in tune, in register ---- */
-static int tune_row(int a, const float k[4], int vel, const char *what)
+void wind_test_range(int algo, int *lo, int *hi);
+
+static int tune_row_bent(int a, const float k[4], int vel, float bend, const char *what)
 {
-    int key, bad = 0;
+    int key, bad = 0, lo, hi;
+    wind_test_range(a, &lo, &hi);
     for (key = 41; key <= 91; key += WIND_STEP) {
-        double sounding = wind_test_sounding(a, key);    /* (a key past the range plays an octave in) */
-        WindHeard h = wind_hear(a, key, sounding, k, vel);
+        double sounding = wind_test_sounding(a, key) + bend;   /* (a key past the range plays an octave in) */
+        WindHeard h;
+        if (sounding < lo || sounding > hi + 0.5)
+            continue;                            /* (bent past the range's end: it folds, as it should) */
+        h = wind_hear_bent(a, key, sounding, k, vel, bend);
         if (h.reg != WP_OWN || fabs(h.cents) > 5.0) {
             if (!bad) printf("  %s %s velocity %d:", h1_algo_name(WIND, a), what, vel);
             if (h.reg == WP_OWN) printf(" %d %+.1f", key, h.cents);
@@ -58,6 +65,7 @@ static int tune_row(int a, const float k[4], int vel, const char *what)
     if (bad) printf("\n");
     return bad;
 }
+static int tune_row(int a, const float k[4], int vel, const char *what) { return tune_row_bent(a, k, vel, 0.0f, what); }
 
 static void in_tune(void)
 {
@@ -80,6 +88,9 @@ static void in_tune(void)
             n += tune_row(a, e, 64, i == 0 ? "VIBRATO 100" : i == 1 ? "VIBRATO 100 BREATH 0" : "VIBRATO 100 BREATH 100");
             rows++;
         }
+        n += tune_row_bent(a, k, 64, -0.33f, "bent -1/3");    /* (TUNE, a glide, the LFO on pitch) */
+        n += tune_row_bent(a, k, 64, 0.33f, "bent +1/3");
+        rows += 2;
         bad += n;
     }
     printf("wind: %d algorithms x %d settings x %d keys: %d out of tune or register\n", NALGO, rows / NALGO,

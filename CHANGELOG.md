@@ -17,13 +17,17 @@ Not released yet.
 - STK's models go out of tune (the sax a sample flat, the flute up to 30 cents) and jump to another register outside
   narrow settings. WIND carries a tuning table for each algorithm (`tools/wind_tune.c` fits it), keeps the breath and
   the reed where each model plays the note itself (a flute's lowest notes blown gently), and plays a note past an
-  instrument's range an octave in: ALTO D♭3 to E♭5, TENOR A♭2 to D5, SOPRANO E3 to F#5 (this sax model only overblows
-  above), CLARI and BASS-CL the whole keyboard, OBOE B♭3 to C7, FLUTE and PAN B3 to D7 and C7. A sax plays its own
+  instrument's range an octave in: ALTO D♭3 to E♭5, TENOR F2 to D5, SOPRANO E3 to F#5 (this sax model only overblows
+  above; at the default octave ALTO's top four keys and SOPRANO's top one sound an octave down), CLARI and BASS-CL the
+  whole keyboard, OBOE B♭3 to C7, FLUTE and PAN B3 to C7. A sax plays its own
   register only in a narrow band of pressure just over where it starts to sound, and the band moves from semitone to
-  semitone: each sax carries a table of it (`tools/wind_sax.c` fits it, under eight playing conditions), and BREATH
-  and the velocity move within it. Every algorithm is within 5 cents and in its own register on every key from F2 to
-  G6, at velocities 1 to 127, at each knob's ends and with VIBRATO at 100 (`tests/wind.c`: every fourth key in the
-  suite, every key with `-DWIND_STEP=1`).
+  semitone: each sax carries a table of it (`tools/wind_sax.c` fits it under fourteen playing conditions, knob
+  corners and bent pitch among them), and BREATH and the velocity move within it (at four semitones it is a single
+  pressure). REED moves a sax's reed only a little (0.45 to 0.55 of STK's stiffness: beyond, it leaves the band).
+  Every algorithm is within 5 cents and in its own register on every key from F2 to G6, at velocities 1 to 127, at
+  each knob's ends, with VIBRATO at 100 and bent a third of a semitone either way (`tests/wind.c`: every fourth key in
+  the suite, every key with `-DWIND_STEP=1`). Off what was fitted, 300 random knob and velocity settings a sax: CLARI
+  to PAN all hold; the saxes slip an octave on 4 (ALTO), 5 (TENOR) and 9 (SOPRANO) of 300.
 - A glide or the LFO on pitch that crosses the end of an instrument's range jumps the note an octave there.
 - No RAM of its own: a voice's bores live in WIRE's row for that voice, and a note clears only what it can read, the
   same to the bit as clearing the whole row (`tests/sleep.c`). On this Mac the models are the cheapest engines A22

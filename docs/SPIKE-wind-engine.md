@@ -13,8 +13,8 @@ and nothing slurs; a bore is kept only on a voice stolen while it sounds. Mono l
 owner kept poly (2026-12-03), so chords and pads play whole. WIND is engine 15 (`core/inst_wind.c`), in WIRE's rows (`wire_rows`), with:
 
 - a 29-point tuning table per algorithm (`tools/wind_tune.c`);
-- each algorithm's range, a note past it played an octave in (the flute's stable low end is A#3; ALTO D♭3 to E♭5,
-  TENOR A♭2 to D5, SOPRANO E3 to F#5: above, this sax model only overblows);
+- each algorithm's range, a note past it played an octave in (the flute's stable low end is A#3, its table ends at C7;
+  ALTO D♭3 to E♭5, TENOR F2 to D5, SOPRANO E3 to F#5: above, this sax model only overblows);
 - the breath kept in each model's band: the flute between 0.92 and 1.37, the clarinet between 0.62 and 0.82, the sax
   just over its onset (which follows the reed, not the pitch: 0.77 stiff to 0.45 soft), in a band that moves from
   semitone to semitone and that each sax carries a table of (`tools/wind_sax.c`, fitted after the tuning: the bands
@@ -25,9 +25,11 @@ owner kept poly (2026-12-03), so chords and pads play whole. WIND is engine 15 (
   into its twelfth from A4 to C#5; the breath heard is the air layer outside the bore).
 
 All eight algorithms pass `tests/wind.c`: in tune and in their own register on every key from F2 to G6, at velocities
-1 to 127, each knob's ends and VIBRATO at 100. The saxes' bands are narrow (a few percent of pressure, a single point at
-four semitones), so a sax may still slip on a note in playing the grid does not try (a glide across a band's edge, the
-LFO on BREATH): for ears and the FM-1 to judge.
+1 to 127, each knob's ends, VIBRATO at 100 and bent a third of a semitone either way. Off the fitted settings (300 random
+knob and velocity settings an algorithm, and small bends), CLARI to PAN hold every one; the saxes slip an octave on 4,
+5 and 9 of 300 random settings (ALTO, TENOR, SOPRANO) and ALTO on 3 of 354 small bends. Their bands are narrow (a few
+percent of pressure, a single point at four semitones). Also for ears: the saxes' breath heard was raised (2 to 3
+times the reeds') so that BREATH is audible on them.
 
 ## Why
 
