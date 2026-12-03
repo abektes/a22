@@ -412,7 +412,9 @@ release REC
 release SAVE
 wait 100
 expect toast P3_EMPTY
-# 19 a save of P4 asked, then its delete: the delete is the later ask, and P4 ends deleted
+# 19 a save of P4 asked, then its delete: the save already under way goes in (one save more), then the delete, the
+#    later ask: P4 ends deleted
+expect proj_saves 9
 press SAVE
 press EDIT
 wait 40
@@ -437,6 +439,7 @@ release REC
 release SAVE
 wait 2000
 expect proj.4 -1
+expect proj_saves 10
 # 20 snapshots: SAVE + REC + a white key empties that snapshot (CLEAR SNAP 1? AGAIN, again: SNAP 1 CLEARED), an
 #    empty one says SNAP 2 EMPTY, and an emptied one saves again with SAVE + the key
 press SAVE
@@ -485,3 +488,101 @@ key 0 up
 release SAVE
 wait 100
 expect toast SNAP_1_SAVED
+# 21 SAVE + REC, SAVE let go and pressed again with REC still held: still SAVE + REC, so SAVE's hold resets nothing
+#    (KEYS RESET at 0.9 s, the engine at 2.2 s, ALL RESET at 4 s)
+press SAVE
+press REC
+wait 50
+release SAVE
+wait 50
+press SAVE
+wait 4300
+expect toast
+release SAVE
+release REC
+wait 300
+# 22 a question dropped by what comes between: DELETE P2? AGAIN, then an empty project's key (P3 EMPTY), then P2's
+#    keys again ask again and delete nothing; the same with a knob turned between
+press SAVE
+press REC
+wait 50
+key 3 down
+wait 50
+key 3 up
+release REC
+release SAVE
+wait 100
+expect toast DELETE_P2?_AGAIN
+press SAVE
+press REC
+wait 50
+key 5 down
+wait 50
+key 5 up
+release REC
+release SAVE
+wait 100
+expect toast P3_EMPTY
+press SAVE
+press REC
+wait 50
+key 3 down
+wait 50
+key 3 up
+release REC
+release SAVE
+wait 100
+expect toast DELETE_P2?_AGAIN
+turn K1 1
+wait 100
+press SAVE
+press REC
+wait 50
+key 3 down
+wait 50
+key 3 up
+release REC
+release SAVE
+wait 300
+expect toast DELETE_P2?_AGAIN
+expect proj.2 0
+wait 3200
+# 23 a take going in: a delete is refused, as a save and a load are, and P2 is kept
+tap REC
+wait 100
+key 19 down
+wait 100
+press SAVE
+press REC
+wait 50
+key 3 down
+wait 50
+key 3 up
+release REC
+release SAVE
+wait 100
+expect toast RECORDING
+key 19 up
+wait 300
+tap REC
+wait 1500
+expect proj.2 0
+# 24 a delete, then a restart: the project stays deleted (every copy's record unread), the others are kept
+press SAVE
+press REC
+wait 50
+key 3 down
+wait 50
+key 3 up
+wait 50
+key 3 down
+wait 50
+key 3 up
+release REC
+release SAVE
+wait 300
+expect toast P2_DELETED
+reboot
+wait 800
+expect proj.2 -1
+expect proj.1 4

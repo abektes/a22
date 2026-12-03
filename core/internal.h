@@ -11,7 +11,7 @@
 #define NINST 15                 /* 15 engines: FM-4, ELECTRIC, STACK, ANALOG, SHAPER, WIRE, HAZE, MONO, KIT, PERC,
                                   * WAVE, CHIP, CYCLE, SKINS, WIND (new ones go at the end: a saved tape names engines by
                                   * number) */
-#define NSLOT 16                 /* state slots for engines: room for four more than NINST (state version 5) */
+#define NSLOT 16                 /* state slots for engines: room for one more than NINST (state version 5) */
 #define NALGO 8                  /* 8 curated algorithms/presets per engine */
 #define NTRACK 4                 /* 4-Track Virtual Tape (T1..T4) */
 #define NSNAP 8                  /* 8 instant user patch snapshots (SAVE + white keys 1..8) */
@@ -278,6 +278,18 @@ void perc_test_modes(int n);             /* tests/perc.c: PERC with only its fir
 void fx_test_no_sleep(int on);           /* tests/sleep.c: DELAY, SHIFT, CHORUS and TANK never asleep */
 uint32_t fx_test_slept(int fx);          /* tests/sleep.c: the blocks an effect has slept */
 void wire_test_whole_row(int on);        /* tests/sleep.c: WIRE clears its whole row on every note */
+#endif
+/* WIND's tables (core/inst_wind.c) and its host hooks, for tests/wind.c, tests/sleep.c and tools/wind_*.c */
+#define WCAL_N 29                        /* the tuning table's points a row: sounding MIDI 24, 27 .. 108 */
+#define SAX_N 46                         /* the saxes' bands: a row, from each sax's lowest note */
+extern const int16_t wind_cal[NALGO][WCAL_N];
+#ifndef H1_DEVICE
+int wind_test_octave(int algo);          /* an algorithm's octave from the key */
+f32 wind_test_sounding(int algo, int key);   /* the pitch a key sounds, folded into the model's range */
+void wind_test_range(int algo, int *lo, int *hi);   /* the model's range, sounding MIDI */
+void wind_test_whole_row(int on);        /* every fresh note clears its whole row */
+void wind_test_cal(const int16_t *t);    /* play this tuning table instead of the core's (tools/wind_tune.c) */
+void wind_test_sax_m(f32 m);             /* a sax's pressure over its onset, forced (tools/wind_sax.c; 0: off) */
 #endif
 extern const InstDef *const insts[];
 

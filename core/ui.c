@@ -486,7 +486,7 @@ static SMALL void toast(const char *a, int num, int has_num, const char *b, int 
  * saved (h1_proj_news), and how each ask ended (h1_proj_done). A load is only asked while the tape is stopped and no
  * take goes in; over work changed since the last project save or load it asks first: the same keys again within
  * three seconds, anything else keeps the work. The reader hears each project toast once (h1_proj_said). */
-static int proj_req, proj_req_p;                 /* an ask not yet taken: 1 save, 2 load; its project */
+static int proj_req, proj_req_p;                 /* an ask not yet taken (H1_PROJ_SAVE, _LOAD, _DELETE); its project */
 static uint32_t proj_have;                       /* bit p: project p holds a record */
 static int proj_saving = -1;                     /* the project being saved, -1 none */
 static int proj_ask = -1;                        /* a question asked (LOAD P? AGAIN, SAVE OVER P? AGAIN, DELETE P?
@@ -516,50 +516,6 @@ static SMALL void proj_toast(const char *a, int p, const char *b)   /* p -1: no 
 
 static SMALL int proj_work_changed(void) { return proj_changed || eng_loop_gen() != proj_gen; }
 
-static SMALL void proj_key(int p, int save)
-{
-    if (!proj_known)
-        return;                                  /* (a port that keeps no projects: the keys do nothing) */
-    if (eng_loop_taking()) {
-        proj_toast("RECORDING", -1, 0);
-        return;
-    }
-    if (save || !(proj_have >> p & 1u)) {        /* (an empty project: SAVE + key saves to it, as to an empty
-                                                  * snapshot) */
-        if ((proj_have >> p & 1u) && p != proj_cur &&
-            !(proj_ask == p && proj_ask_kind == ASK_SAVE && now - proj_ask_ms < 3000u)) {
-            proj_ask = p;                        /* (over another project's work: asked first) */
-            proj_ask_kind = ASK_SAVE;
-            proj_ask_ms = now;
-            proj_toast("SAVE OVER P", p, "? AGAIN");
-            return;
-        }
-        proj_req = 1;
-        proj_req_p = p;
-        proj_ask = -1;
-        proj_toast("SAVING P", p, 0);
-        return;
-    }
-    if (seq.loop_state == LOOP_ARMED) {          /* (REC armed, waiting for its first key: the tape is stopped) */
-        proj_toast("REC ARMED", -1, 0);
-        return;
-    }
-    if (!eng_loop_quiet()) {
-        proj_toast("STOP TAPE FIRST", -1, 0);
-        return;
-    }
-    if (proj_work_changed() && !(proj_ask == p && proj_ask_kind == ASK_LOAD && now - proj_ask_ms < 3000u)) {
-        proj_ask = p;
-        proj_ask_kind = ASK_LOAD;
-        proj_ask_ms = now;
-        proj_toast("LOAD P", p, "? AGAIN");
-        return;
-    }
-    proj_ask = -1;
-    proj_req = 2;
-    proj_req_p = p;
-}
-
 /* a question answered: the same kind asked of the same one within three seconds (else asked now: 0) */
 static SMALL int proj_answered(int i, int kind, const char *a, const char *b)
 {
@@ -574,18 +530,57 @@ static SMALL int proj_answered(int i, int kind, const char *a, const char *b)
     return 0;
 }
 
+static SMALL void proj_key(int p, int save)
+{
+    if (!proj_known)
+        return;                                  /* (a port that keeps no projects: the keys do nothing) */
+    if (eng_loop_taking()) {
+        proj_toast("RECORDING", -1, 0);
+        return;
+    }
+    if (save || !(proj_have >> p & 1u)) {        /* (an empty project: SAVE + key saves to it, as to an empty
+                                                  * snapshot) */
+        if ((proj_have >> p & 1u) && p != proj_cur && !proj_answered(p, ASK_SAVE, "SAVE OVER P", "? AGAIN"))
+            return;                              /* (over another project's work: asked first) */
+        proj_req = H1_PROJ_SAVE;
+        proj_req_p = p;
+        proj_ask = -1;
+        proj_toast("SAVING P", p, 0);
+        return;
+    }
+    if (seq.loop_state == LOOP_ARMED) {          /* (REC armed, waiting for its first key: the tape is stopped) */
+        proj_toast("REC ARMED", -1, 0);
+        return;
+    }
+    if (!eng_loop_quiet()) {
+        proj_toast("STOP TAPE FIRST", -1, 0);
+        return;
+    }
+    if (proj_work_changed() && !proj_answered(p, ASK_LOAD, "LOAD P", "? AGAIN"))
+        return;
+    proj_ask = -1;
+    proj_req = H1_PROJ_LOAD;
+    proj_req_p = p;
+}
+
 /* SAVE + REC + a project's key (docs/PLAN-project-keys.md K3): DELETE P2? AGAIN, then the port deletes it */
 static SMALL void proj_delete_key(int p)
 {
     if (!proj_known)
         return;
+    if (eng_loop_taking()) {                     /* (as a save and a load: the take's flash comes first) */
+        proj_ask = -1;
+        proj_toast("RECORDING", -1, 0);
+        return;
+    }
     if (!(proj_have >> p & 1u)) {
+        proj_ask = -1;                           /* (another key answered: the question asked before is dropped) */
         proj_toast("P", p, " EMPTY");
         return;
     }
     if (!proj_answered(p, ASK_DELETE, "DELETE P", "? AGAIN"))
         return;
-    proj_req = 3;
+    proj_req = H1_PROJ_DELETE;
     proj_req_p = p;
 }
 
@@ -593,6 +588,7 @@ static SMALL void proj_delete_key(int p)
 static SMALL void snap_clear_key(int i)
 {
     if (!st.snap[i].used) {
+        proj_ask = -1;
         proj_toast("SNAP ", i, " EMPTY");
         return;
     }
@@ -626,11 +622,11 @@ void h1_proj_news(uint32_t have, int saving)
 
 SMALL void h1_proj_done(int kind, int p, int ok)
 {
-    if (kind == 4) {                             /* (deleted from the panel: the work that plays is as it was) */
+    if (kind == H1_PROJ_DELETE) {                /* (deleted from the panel: the work that plays is as it was) */
         proj_toast("P", p, ok ? " DELETED" : " NOT DELETED");
         return;
     }
-    if (kind == 3) {                             /* (a computer wrote it: the work that plays is as it was, and no
+    if (kind == H1_PROJ_USB) {                   /* (a computer wrote it: the work that plays is as it was, and no
                                                   * longer the project's) */
         if (p == proj_cur) proj_cur = -1;
         proj_toast("P", p, " FROM USB");
@@ -641,7 +637,7 @@ SMALL void h1_proj_done(int kind, int p, int ok)
         proj_gen = eng_loop_gen();
         proj_cur = p;
     }
-    if (kind == 1)
+    if (kind == H1_PROJ_SAVE)
         proj_toast("P", p, ok ? " SAVED" : " NOT SAVED");
     else
         proj_toast("P", p, ok ? " LOADED" : " NOT LOADED");
@@ -1121,7 +1117,8 @@ SMALL void h1_button(int btn, int down)
     if (btn == H1_BTN_EDIT) edit_at = master_raw;
     set_asked = 0;
     if ((btn == H1_BTN_REC && (btn_held & (1u << H1_BTN_SAVE))) ||
-        (btn == H1_BTN_SAVE && (btn_held & (1u << H1_BTN_REC)) && !btn_fired[H1_BTN_REC])) {
+        (btn == H1_BTN_SAVE && (btn_held & (1u << H1_BTN_REC)) &&
+         (btn_fired[H1_BTN_REC] == 0 || btn_fired[H1_BTN_REC] == 3))) {   /* (3: still SAVE + REC, SAVE pressed again) */
         btn_held |= 1u << btn;                   /* SAVE + REC (+ a key: delete, K3): REC takes no take and no hold */
         btn_ms[btn] = now;                       /* (clear), SAVE no save and no reset, either pressed first */
         btn_fired[H1_BTN_REC] = 3;
@@ -1130,7 +1127,7 @@ SMALL void h1_button(int btn, int down)
         return;
     }
     if (btn != H1_BTN_SAVE && btn != H1_BTN_EDIT)
-        proj_ask = -1;                           /* (LOAD P? AGAIN: any other button keeps the work) */
+        proj_ask = -1;                           /* (a question asked, LOAD P? AGAIN or another: any other button drops it) */
     btn_held |= 1u << btn;
     btn_ms[btn] = now;
     btn_fired[btn] = 0;
@@ -1523,6 +1520,7 @@ SMALL void h1_encoder(int enc, int d)
 {
     if (!d || enc < 0 || enc >= H1_NENC) return;
     clear_all_keep();
+    proj_ask = -1;                               /* (a knob turned: a question asked is dropped, as by a button) */
     if (page != PG_CHORD || enc != H1_ENC_K2) set_asked = 0;
     switch (enc) {
     case H1_ENC_PRESET:

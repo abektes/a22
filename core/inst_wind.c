@@ -16,7 +16,7 @@
  *
  *   K1 (BLUE)   BREATH   blowing pressure, turbulence in the bore, and the air heard
  *   K2 (GREEN)  REED     reed stiffness (SAX, CLARI); FLUTE: a puff of air at the start of a note
- *   K3 (WHITE)  VIBRATO  the delayed vibrato's depth (on the breath)
+ *   K3 (WHITE)  VIBRATO  the delayed vibrato's depth (the saxes' on the pitch, the others' on the breath)
  *   K4 (ORANGE) TONE     a low-pass after the bore (opened by the mod envelope)
  *
  * The Synthesis ToolKit in C++ (STK), Copyright (c) 1995-2023 Perry R. Cook and Gary P. Scavone.
@@ -68,44 +68,42 @@ static const WAlgo WA[NALGO] = {
 
 /* Tuning: tenths of a cent each algorithm's delay is lengthened by, at the sounding pitch MIDI 24, 27 .. 108,
  * interpolated between (fitted by tools/wind_tune.c, held by tests/wind.c) */
-#define WCAL_N 29
 #define WCAL_STEP 3
 const int16_t wind_cal[NALGO][WCAL_N] = {
-    /* ALTO    */ {13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 14, 19, 15, 13, 14, -9, -19, -22, -22, -22, -22, -22, -22, -22, -22, -22, -22, -22, -22},
-    /* TENOR   */ {7, 7, 7, 7, 7, 7, 7, 10, 6, 11, 12, 18, 12, 12, 14, -15, -20, -20, -20, -20, -20, -20, -20, -20, -20, -20, -20, -20, -20},
-    /* SOPRANO */ {9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 3, 3, 7, 5, -8, -15, -25, -26, -26, -26, -26, -26, -26, -26, -26, -26, -26, -26},
-    /* CLARI   */ {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 1, 1, 0, -1, -1, 1, 0, 0, 3, 1, 3, 4, 2, -9, -19, -32},
-    /* BASS-CL */ {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 1, 1, 0, -1, -2, 1, 0, -1, 4, 1, 3, 4, 2, -9, -19, -33},
-    /* OBOE    */ {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 0, 1, 0, -1, -2, 1, 0, 0, 4, 0, 3, 5, 5, 5, 5, 5},
-    /* FLUTE   */ {116, 116, 116, 116, 116, 116, 116, 116, 116, 116, 116, 116, 116, 119, 131, 143, 156, 168, 187, 207, 230, 261, 296, 337, 389, 389, 389, 389, 389},
-    /* PAN     */ {114, 114, 114, 114, 114, 114, 114, 114, 114, 114, 114, 114, 114, 119, 131, 145, 157, 168, 188, 206, 228, 259, 293, 331, 385, 385, 385, 385, 385},
+    /* ALTO    */ {13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 14, 13, 15, 13, 15, -17, -18, -23, -23, -23, -23, -23, -23, -23, -23, -23, -23, -23, -23},
+    /* TENOR   */ {7, 7, 7, 7, 7, 7, 7, 10, 11, 11, 12, 12, 14, 11, 7, -19, -20, -20, -20, -20, -20, -20, -20, -20, -20, -20, -20, -20, -20},
+    /* SOPRANO */ {9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 3, 2, 7, 2, -8, -15, -26, -26, -26, -26, -26, -26, -26, -26, -26, -26, -26, -26},
+    /* CLARI   */ {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 1, 0, -1, -2, 1, 0, 0, 3, 1, 3, 4, 2, -9, -19, -33},
+    /* BASS-CL */ {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 1, 1, 0, -1, -2, 1, 0, -1, 3, 1, 3, 4, 2, -9, -19, -33},
+    /* OBOE    */ {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 0, 1, 0, -1, -2, 1, 0, 0, 4, 1, 3, 5, 5, 5, 5, 5},
+    /* FLUTE   */ {116, 116, 116, 116, 116, 116, 116, 116, 116, 116, 116, 116, 116, 120, 131, 143, 156, 168, 186, 207, 231, 261, 296, 338, 389, 389, 389, 389, 389},
+    /* PAN     */ {113, 113, 113, 113, 113, 113, 113, 113, 113, 113, 113, 113, 113, 120, 131, 144, 157, 168, 188, 206, 228, 259, 293, 330, 385, 385, 385, 385, 385},
 };
 
 /* Each sax's band, semitone by semitone from its range's bottom: the pressure over onset (1 + n / 500) where it plays
  * the note itself, the lowest and the highest (fitted by tools/wind_sax.c, held by tests/wind.c) */
-#define SAX_N 46
 static const uint8_t SAX_BAND[3][SAX_N][2] = {
     {   /* ALTO, MIDI 49 up */
-        {75, 115}, {60, 85}, {75, 110}, {65, 80}, {55, 80}, {60, 80}, {55, 80}, {65, 80},
-        {85, 85}, {65, 75}, {65, 70}, {55, 70}, {60, 70}, {65, 65}, {30, 30}, {50, 65},
-        {10, 20}, {60, 60}, {40, 40}, {55, 55}, {40, 40}, {25, 35}, {20, 40}, {20, 35},
-        {15, 20}, {15, 25}, {10, 20}, {10, 20}, {10, 20}, {10, 20}, {10, 20}, {10, 20},
-        {10, 20}, {10, 20}, {10, 20}, {10, 20}, {10, 20}, {10, 20}, {10, 20}, {10, 20},
-        {10, 20}, {10, 20}, {10, 20}, {10, 20}, {10, 20}, {10, 20},
+        {90, 120}, {90, 120}, {100, 125}, {95, 120}, {75, 115}, {75, 115}, {75, 115}, {55, 80},
+        {60, 80}, {55, 70}, {50, 70}, {55, 75}, {50, 70}, {65, 70}, {50, 70}, {60, 70},
+        {25, 25}, {50, 50}, {40, 60}, {50, 65}, {25, 45}, {20, 20}, {20, 35}, {25, 25},
+        {15, 20}, {10, 20}, {15, 15}, {15, 15}, {15, 15}, {15, 15}, {15, 15}, {15, 15},
+        {15, 15}, {15, 15}, {15, 15}, {15, 15}, {15, 15}, {15, 15}, {15, 15}, {15, 15},
+        {15, 15}, {15, 15}, {15, 15}, {15, 15}, {15, 15}, {15, 15},
     },
     {   /* TENOR, MIDI 41 up */
-        {75, 105}, {65, 95}, {65, 95}, {70, 100}, {75, 115}, {85, 120}, {90, 115}, {90, 120},
-        {80, 115}, {60, 85}, {75, 115}, {65, 80}, {55, 80}, {60, 80}, {55, 80}, {65, 85},
-        {80, 85}, {60, 75}, {15, 15}, {55, 65}, {60, 70}, {60, 70}, {45, 50}, {20, 30},
-        {5, 5}, {25, 30}, {50, 50}, {30, 50}, {35, 50}, {25, 30}, {25, 40}, {20, 35},
-        {15, 20}, {15, 20}, {15, 20}, {15, 20}, {15, 20}, {15, 20}, {15, 20}, {15, 20},
-        {15, 20}, {15, 20}, {15, 20}, {15, 20}, {15, 20}, {15, 20},
+        {40, 80}, {40, 80}, {40, 75}, {40, 80}, {50, 100}, {65, 110}, {70, 110}, {75, 115},
+        {90, 120}, {90, 120}, {100, 125}, {100, 125}, {85, 115}, {90, 120}, {75, 115}, {60, 80},
+        {60, 75}, {55, 70}, {50, 70}, {55, 75}, {50, 70}, {65, 75}, {50, 70}, {15, 20},
+        {20, 25}, {45, 45}, {25, 50}, {50, 65}, {45, 50}, {20, 20}, {25, 30}, {20, 35},
+        {15, 15}, {15, 15}, {15, 15}, {15, 15}, {15, 15}, {15, 15}, {15, 15}, {15, 15},
+        {15, 15}, {15, 15}, {15, 15}, {15, 15}, {15, 15}, {15, 15},
     },
     {   /* SOPRANO, MIDI 52 up */
-        {50, 100}, {65, 105}, {50, 100}, {55, 100}, {75, 115}, {75, 105}, {40, 60}, {80, 115},
-        {105, 125}, {80, 105}, {80, 85}, {75, 80}, {25, 25}, {135, 140}, {95, 120}, {75, 90},
-        {125, 135}, {110, 130}, {110, 120}, {80, 90}, {115, 125}, {45, 45}, {130, 130}, {105, 130},
-        {105, 125}, {85, 120}, {75, 115}, {75, 115}, {75, 115}, {75, 115}, {75, 115}, {75, 115},
+        {50, 100}, {50, 100}, {50, 100}, {55, 100}, {50, 100}, {50, 100}, {50, 100}, {50, 100},
+        {55, 100}, {65, 105}, {65, 105}, {65, 105}, {75, 115}, {90, 115}, {125, 135}, {10, 15},
+        {10, 10}, {15, 20}, {95, 125}, {95, 120}, {100, 125}, {100, 125}, {115, 130}, {95, 120},
+        {90, 120}, {95, 125}, {75, 115}, {75, 115}, {75, 115}, {75, 115}, {75, 115}, {75, 115},
         {75, 115}, {75, 115}, {75, 115}, {75, 115}, {75, 115}, {75, 115}, {75, 115}, {75, 115},
         {75, 115}, {75, 115}, {75, 115}, {75, 115}, {75, 115}, {75, 115},
     },
@@ -140,7 +138,6 @@ static void wind_block(const Blk *b)
 #else
 static const int16_t *wind_cal_use;
 void wind_test_cal(const int16_t *t) { wind_cal_use = t; }   /* (tools/wind_tune.c: a table being fitted) */
-int wind_test_octave(int algo);
 #define CAL(algo) (wind_cal_use ? wind_cal_use + ((algo) & 7) * WCAL_N : wind_cal[(algo) & 7])
 #endif
 
@@ -167,7 +164,9 @@ static f32 atan_q(f32 y, f32 x)
 /* A note outside the model's range plays an octave in (sounding MIDI) */
 static f32 in_range(const WAlgo *a, f32 pitch)
 {
-    while (pitch < (f32)a->lo) pitch += 12.0f;
+    pitch = clampf(pitch, 0.0f, 127.0f);         /* (so the folds below end) */
+    while (pitch < (f32)a->lo - 0.5f) pitch += 12.0f;   /* (half a semitone either side: the bottom note bent or
+                                                          * tuned a little flat stays where it is) */
     while (pitch > (f32)a->hi + 0.5f) pitch -= 12.0f;
     return pitch;
 }
@@ -193,6 +192,7 @@ static f32 sax_m(int algo, const WAlgo *a, f32 pitch, f32 blow)
 {
     int i;
     if (sax_m_force > 0.0f) return sax_m_force;
+    /* (SAX_BAND[algo]: the saxes are algorithms 0 to 2, ALTO, TENOR and SOPRANO; only K_SAX comes here) */
     /* (the nearest semitone's band, not a blend: two neighbours' bands can lie apart, with the octave between them) */
     i = iclamp((int)(in_range(a, pitch) - (f32)a->lo + 0.5f), 0, SAX_N - 1);
     return 1.0f + ((f32)SAX_BAND[algo][i][0] + (f32)(SAX_BAND[algo][i][1] - SAX_BAND[algo][i][0]) * blow) * (1.0f / 500.0f);
@@ -245,7 +245,8 @@ static void wind_clear(int16_t *row, const Voice *v, const Blk *b, const WAlgo *
     uint32_t r0, r1, ring = a->kind == K_CLARI ? WIRE_ROW : WHALF, i;
     /* (the longest lines it can play: at the lowest pitch it reaches, or, as a note over the range folds down an
      * octave, at the range's top less an octave; never under the range's bottom, which folds up) */
-    wind_lines(a, algo, maxf((f32)a->lo - 0.5f, minf(low, (f32)a->hi - 11.5f)), b->sr, d);   /* (- 0.5: a sax's vibrato) */
+    wind_lines(a, algo, maxf((f32)a->lo - 1.0f, minf(low, (f32)a->hi - 11.5f)), b->sr, d);   /* (- 1: the fold's half
+                                                                     * semitone and a sax's vibrato under it) */
     r0 = (uint32_t)(d[0] * 1.03f) + 8u;
     r1 = (uint32_t)(d[1] * 1.03f) + 8u;
     if (r0 > ring || wind_whole_row) r0 = ring;
@@ -262,8 +263,10 @@ static void wind_note(Voice *v, const Blk *b)
     int i;
     if (!v->u[0]) v->u[0] = 0x3A51D001u + (uint32_t)v->idx * 7919u;
     /* A fresh voice, or one that played another model: its rings and state start clean. A voice still sounding this
-     * model (a slur, or a note stolen) keeps its bore as it is. (u[2]: the model it played, plus 1; 0 for none.) */
-    if (v->env < 0.001f || v->u[2] != (uint32_t)a->kind + 1u) {
+     * model (a slur, or a note stolen) keeps its bore as it is, once its note has written the whole row; before that,
+     * past the old note's reach lies what was there before it, so it starts clean too. (u[1]: the samples written
+     * since the clear; u[2]: the model it played, plus 1; 0 for none.) */
+    if (v->env < 0.001f || v->u[2] != (uint32_t)a->kind + 1u || v->u[1] < WIRE_ROW) {
         wind_clear(row, v, b, a, W.algo);
         for (i = 0; i < 16; i++) v->s[i] = 0.0f;
         v->u[1] = 0;
@@ -312,7 +315,7 @@ static void wind_render(Voice *v, const Blk *b, f32 *out_l, f32 *out_r, int n)
     /* (the note into the range first, the vibrato after: at the range's bottom, its dips must not fold up an octave) */
     /* the breath: STK's linear ramps (startBlowing / stopBlowing), to a pressure set by BREATH and the velocity, kept
      * where the model plays the note itself (the spike's scans): the flute's between 0.92 and 1.37, the clarinet's
-     * between 0.62 and 0.82 (under it the reed buzzes an octave up, over it C#5 jumps to the twelfth), the sax's just
+     * between 0.60 and 0.78 (under it the reed buzzes an octave up, over it C#5 jumps to the twelfth), the sax's just
      * over the pressure it starts to sound at */
     blow = 0.55f * W.breath + 0.45f * (vel - 0.35f) * (1.0f / 0.65f);
     low_soft = sat((in_range(a, pitch) - (f32)a->lo) * (1.0f / 9.0f));   /* (a flute's lowest notes: blown gently, */
@@ -322,7 +325,9 @@ static void wind_render(Voice *v, const Blk *b, f32 *out_l, f32 *out_r, int n)
     else if (kind == K_SAX) target = sax_onset(lerpf(a->rlo, a->rhi, W.reed)) * sax_m(W.algo, a, pitch, sat(blow));
     else                    target = 0.60f + 0.18f * blow;
     if (!v->gate) target = 0.0f;
-    rate = v->gate ? (kind == K_FLUTE ? 0.02f : 0.005f) * vel : 0.004f;
+    rate = v->gate ? (kind == K_FLUTE ? 0.018f : 0.0045f) : 0.004f;   /* (not by velocity: a slow onset at a soft
+                                                                     * touch passed through pressures that settle
+                                                                     * an octave or a twelfth up) */
     if (kind == K_SAX) {
         slope = 0.1f + 0.4f * lerpf(a->rlo, a->rhi, W.reed);         /* (STK's stiffness, over REED's window) */
     } else if (kind == K_CLARI) {
@@ -393,7 +398,7 @@ static void wind_render(Voice *v, const Blk *b, f32 *out_l, f32 *out_r, int n)
 }
 
 /* ---- picture: the instrument's bore, a standing wave in it, the breath going in and the bell glowing ---------- */
-static f32 wd_lev, wd_hit, wd_t;
+static f32 wd_lev, wd_hit, wd_t, wd_puff;   /* (wd_t wraps at 10 s: whole turns of 5.5 and 2.2 a second) */
 static uint32_t wd_seen;
 static f32 wd_pitch = 60.0f;
 
@@ -433,6 +438,8 @@ static void wind_draw(const Vis *vis)
     wd_hit = maxf(0.0f, wd_hit - dt * 3.0f);
     wd_lev += (minf(1.0f, vis->level * 3.6f) - wd_lev) * minf(1.0f, dt * 14.0f);
     wd_t += dt;
+    if (wd_t >= 10.0f) wd_t -= 10.0f;
+    wd_puff = fractf(wd_puff + dt * (0.8f + 1.4f * br));
 
     /* the bell (K4 TONE): a glow that opens with the tone and the sound */
     g_color(GC_ORANGE);
@@ -505,7 +512,7 @@ static void wind_draw(const Vis *vis)
         f32 sx = kind == K_FLUTE ? p[2] - 8.0f : p[0] - 22.0f, sy = kind == K_FLUTE ? p[3] - 22.0f : p[1] - 8.0f;
         f32 ex = kind == K_FLUTE ? p[2] - 8.0f : p[0], ey = kind == K_FLUTE ? p[3] - 4.0f : p[1];
         for (i = 0; i < puffs; i++) {
-            f32 u = fractf(wd_t * (0.8f + 1.4f * br) + (f32)i / (f32)puffs);
+            f32 u = fractf(wd_puff + (f32)i / (f32)puffs);
             g_disc(lerpf(sx, ex, u), lerpf(sy, ey, u), 1.2f + 1.6f * br, (1.0f - u) * (0.3f + 0.6f * wd_lev));
         }
     }

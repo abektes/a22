@@ -13,9 +13,9 @@ and nothing slurs; a bore is kept only on a voice stolen while it sounds. Mono l
 owner kept poly (2026-12-03), so chords and pads play whole. WIND is engine 15 (`core/inst_wind.c`), in WIRE's rows (`wire_rows`), with:
 
 - a 29-point tuning table per algorithm (`tools/wind_tune.c`);
-- each algorithm's range, a note past it played an octave in (the flute's stable low end is A#3, its table ends at C7;
+- each algorithm's range, a note past it played an octave in (the flute's stable low end is B3, its table ends at C7;
   ALTO D♭3 to E♭5, TENOR F2 to D5, SOPRANO E3 to F#5: above, this sax model only overblows);
-- the breath kept in each model's band: the flute between 0.92 and 1.37, the clarinet between 0.62 and 0.82, the sax
+- the breath kept in each model's band: the flute between 0.92 and 1.37, the clarinet between 0.60 and 0.78, the sax
   just over its onset (which follows the reed, not the pitch: 0.77 stiff to 0.45 soft), in a band that moves from
   semitone to semitone and that each sax carries a table of (`tools/wind_sax.c`, fitted after the tuning: the bands
   are narrow enough that a fraction of a cent moves them); REED over a narrow window on the saxes (0.45 to 0.55);
@@ -66,7 +66,10 @@ A22 is MIT, so the ported files keep STK's copyright notice and licence text, as
 
 **Patents.** Each STK wind header says the model is "possibly subject to patents held by Stanford University, Yamaha,
 and others". Those are the digital waveguide patents of the late 1980s and 1990s. A US patent runs 20 years from its
-filing, so they should have lapsed, but no one has checked the specific patents. Do that before a release.
+filing, so they should have lapsed. Checked 2026-12-03 (not legal advice): Stanford's waveguide patents with Julius O.
+Smith as inventor were filed and granted in the 1980s and 1990s (the latest found, US 5,587,548, granted December 1996);
+the Canadian ones, CA 1316260 and CA 2200447, are listed as expired. Any US patent filed before 2006 has run its 20
+years by now, and STK's wind models date from the 1990s.
 
 ## The prototype
 

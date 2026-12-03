@@ -83,7 +83,7 @@ Decided 2026-12-02: the owner took all four as recommended.
     of its own kind, so none answers another. Tests: `tests/projpanel.txt` cases 16 to 20 (SAVE + REC held 3.3 s
     leaves the tape as it was; a save and then a delete of P4 asked together end with P4 deleted), `tests/projfiles.py`
     (a delete while a computer writes that project).
-- [ ] **K4. Docs.**
+- [x] **K4. Docs.** README and CHANGELOG with 0.9.0; the site's hotkeys, FAQ and manual with 1.0.0.
   - README: the Projects section (empty projects save with SAVE + key, the question over another project, delete on
     the panel and on the companion page), the hotkey table's SAVE rows, and SAVE + REC.
   - The site's manual (`tools/build_site.py`), the CHANGELOG's next section, and PRODUCT.md if the shortcut list there

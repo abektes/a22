@@ -84,7 +84,6 @@ static void effects(void)
     st.fx_type = FX_PLATE;
 }
 
-void wind_test_whole_row(int on);
 
 static void rows(const char *engine)
 {
@@ -99,6 +98,13 @@ static void rows(const char *engine)
         exit(1);
     }
     for (a = 0; a < 8; a++) {
+        if (!strcmp(engine, "WIND")) {           /* (junk in every row first: a clear too short would read it; the
+                                                  * whole-row clear of `sleep before` never does) */
+            uint32_t j;
+            for (i = 0; i < NVOICE; i++)
+                for (j = 0; j < WIRE_ROW; j++)
+                    wire_rows[i][j] = (int16_t)((((uint32_t)i * 7919u + j) * 2654435761u) >> 17 | 0x2001u);
+        }
         for (t = 0; t < NTRACK; t++) { st.trk[t].lfo[0] = 0; st.trk[t].lfo[1] = 80; st.trk[t].lfo[2] = 100; st.trk[t].lfo[3] = 0; }
         for (i = 0; i < NSLOT; i++) { st.ip[i].lfo[0] = 0; st.ip[i].lfo[1] = 80; st.ip[i].lfo[2] = 100; st.ip[i].lfo[3] = 0; }
         st.keys[2] = (uint8_t)(a & 1 ? 70 : 0);              /* glide on every other algorithm */

@@ -14,27 +14,22 @@
 #include "wind_pitch.h"
 
 #define WIND 14
-#define NCAL 29
-extern const int16_t wind_cal[NALGO][NCAL];
-void wind_test_cal(const int16_t *t);            /* (core/inst_wind.c: the host plays this table instead of its own) */
-int wind_test_octave(int algo);                  /* (and an algorithm's octave from the key) */
-f32 wind_test_sounding(int algo, int key);       /* (the pitch a key sounds, folded into the model's range) */
 
 static void fill_edges(int16_t *c, int a)        /* points outside the range: their nearest neighbour's (the */
 {                                                /* interpolation from the range's last point to the next reads it) */
     int i, first = -1, last = -1;
-    for (i = 0; i < NCAL; i++)
+    for (i = 0; i < WCAL_N; i++)
         if (wind_test_sounding(a, 24 + 3 * i - 12 * wind_test_octave(a)) == (f32)(24 + 3 * i)) {
             if (first < 0) first = i;
             last = i;
         }
     for (i = 0; i < first; i++) c[i] = c[first];
-    for (i = last + 1; i < NCAL && last >= 0; i++) c[i] = c[last];
+    for (i = last + 1; i < WCAL_N && last >= 0; i++) c[i] = c[last];
 }
 
 int main(void)
 {
-    static int16_t cal[NALGO][NCAL];
+    static int16_t cal[NALGO][WCAL_N];
     int a, i, pass;
     h1_init(44100);
     memcpy(cal, wind_cal, sizeof cal);
@@ -47,7 +42,7 @@ int main(void)
             knobs_home(WIND, a, home);
             for (i = 0; i < 4; i++) k[i] = (float)home[i] * 0.01f;
             oct = wind_test_octave(a);
-            for (i = 0; i < NCAL; i++) {
+            for (i = 0; i < WCAL_N; i++) {
                 int sounding = 24 + 3 * i;
                 WindHeard h;
                 if (wind_test_sounding(a, sounding - 12 * oct) != (f32)sounding)
@@ -64,7 +59,7 @@ int main(void)
     printf("const int16_t wind_cal[NALGO][WCAL_N] = {\n");
     for (a = 0; a < NALGO; a++) {
         printf("    /* %-7s */ {", h1_algo_name(WIND, a));
-        for (i = 0; i < NCAL; i++) printf("%s%d", i ? ", " : "", cal[a][i]);
+        for (i = 0; i < WCAL_N; i++) printf("%s%d", i ? ", " : "", cal[a][i]);
         printf("},\n");
     }
     printf("};\n");

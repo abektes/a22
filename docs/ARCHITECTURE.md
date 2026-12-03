@@ -49,7 +49,7 @@ its glide, the engine's `render`) touches the voice and its own buffer in `vt_l`
 else, so the second core takes every other voice while the first does the rest, and the first mixes
 them afterwards in voice order. PLATE splits the same way (`fx_two_cores`: one half of the tank on each
 core). The sound is the same to the bit as on one core. `tests/cores.c` plays everything on one core
-and on two (a real thread) and compares, and `tests/a22_test.c` does it on all 112 algorithms.
+and on two (a real thread) and compares, and `tests/a22_test.c` does it on all 120 algorithms.
 
 What that asks of an engine: `render` may write the voice it is given and its output, and read
 anything `block` and `note` set up. It must not write memory another voice's `render` reads.

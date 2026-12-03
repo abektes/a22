@@ -161,7 +161,7 @@ The site turns down the dark product page: no neon accents on black, no wall of 
 - Cool paper ground with a lighter sheet. Black ink and hairline rules do the structural work.
 - Bank inks used as flat, full-strength fills on tabs, header bands and swatches, never as tints or gradients.
 - One face, Barlow Semi Condensed (Medium for text, Bold for headings), with tabular numerals.
-- Ruled tables in place of cards. Catalogue codes (A1 to L8) in place of bullets.
+- Ruled tables in place of cards. Catalogue codes (A1 to O8) in place of bullets.
 - Real device screen captures, shown pixel-exact in black windows.
 - Small-print margin notes for secondary facts.
 

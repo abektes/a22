@@ -253,3 +253,37 @@ reboot
 wait 800
 proj
 expect proj.3 -1
+# 11 a save of P4 under way, its delete asked from the panel (SAVE + REC + C#, twice), then a take while it is still
+#    going in: the delete waits for the save, then every copy goes, and P4 stays deleted after a restart. (A take that
+#    moves the loop under the save gives the save up; app.c then asks it again only if no delete of it is waiting:
+#    this script's save is in before its take ends, so that path is held by reading, not here)
+tap PLAY
+wait 1500
+proj save 4
+wait 20
+press SAVE
+press REC
+wait 20
+key 8 down
+wait 20
+key 8 up
+wait 20
+key 8 down
+wait 20
+key 8 up
+release REC
+release SAVE
+tap REC
+wait 50
+key 19 down
+wait 300
+key 19 up
+wait 600
+tap REC
+wait 4000
+proj
+expect proj.4 -1
+reboot
+wait 800
+proj
+expect proj.4 -1
