@@ -9,8 +9,8 @@ autocorrelation, not by ear.
 
 The owner chose the lineup ALTO, TENOR, SOPRANO, CLARI, BASS-CL, OBOE, FLUTE, PAN (room for the sax from the start) and
 poly with a slur on a reused voice. In the engine a new key takes a free voice, so two overlapping keys play two bores
-and nothing slurs; a bore is kept only on a voice stolen while it sounds. Mono legato (MONO's) is what would slur, and
-is the owner's to choose. WIND is engine 15 (`core/inst_wind.c`), in WIRE's rows (`wire_rows`), with:
+and nothing slurs; a bore is kept only on a voice stolen while it sounds. Mono legato (MONO's) is what would slur; the
+owner kept poly (2026-12-03), so chords and pads play whole. WIND is engine 15 (`core/inst_wind.c`), in WIRE's rows (`wire_rows`), with:
 
 - a 29-point tuning table per algorithm (`tools/wind_tune.c`);
 - each algorithm's range, a note past it played an octave in (the flute's stable low end is A#3, the sax's top G5);
