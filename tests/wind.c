@@ -1,12 +1,11 @@
 /* WIND, engine 15: STK's wind models (core/inst_wind.c). Run by tests/run_tests.sh.
  *
  *   in tune        every algorithm, keys F2 to G6 every four semitones (-DWIND_STEP=1: every one; the keyboard at
- *                  OCT -1 to +1), at its home
- *                  knobs, velocities 1, 64 and 127, and at velocity 64 with BREATH and REED at each end: it sounds,
- *                  in its own register (not an octave or a twelfth up), within 5 cents; and with VIBRATO at 100, alone and with
- *                  BREATH at each end. ALTO, TENOR and SOPRANO are
- *                  counted and not yet held: the sax plays its own register only just over where it starts to
- *                  sound, which its pressure table (next) is for
+ *                  OCT -1 to +1), at its home knobs, velocities 1, 64 and 127, at velocity 64 with BREATH and REED
+ *                  at each end, and with VIBRATO at 100 alone and with BREATH at each end: it sounds, in its own
+ *                  register (not an octave or a twelfth up), within 5 cents. The saxes play their own register only
+ *                  in a narrow band of pressure over where they start to sound: this holds their table (SAX_BAND)
+ *                  as well as the tuning
  *   a new model    a voice still sounding one model that plays another starts clean: the same to the bit as a
  *                  fresh voice
  *   taken over     a voice taken over while it still sounds the same model (a stolen one) keeps its bore: its
@@ -62,7 +61,7 @@ static int tune_row(int a, const float k[4], int vel, const char *what)
 
 static void in_tune(void)
 {
-    int a, bad = 0, sax = 0, rows = 0;
+    int a, bad = 0, rows = 0;
     for (a = 0; a < NALGO; a++) {
         float k[4], e[4];
         int i, vel, n = 0;
@@ -81,11 +80,11 @@ static void in_tune(void)
             n += tune_row(a, e, 64, i == 0 ? "VIBRATO 100" : i == 1 ? "VIBRATO 100 BREATH 0" : "VIBRATO 100 BREATH 100");
             rows++;
         }
-        if (a <= 2) sax += n; else bad += n;
+        bad += n;
     }
-    printf("wind: %d algorithms x %d settings x %d keys: %d out of tune or register; the sax (not held yet) %d\n",
-           NALGO, rows / NALGO, 50 / WIND_STEP + 1, bad, sax);
-    CHECK(bad == 0, "CLARI to PAN in tune and in their register across the keyboard, the velocities and the knobs");
+    printf("wind: %d algorithms x %d settings x %d keys: %d out of tune or register\n", NALGO, rows / NALGO,
+           50 / WIND_STEP + 1, bad);
+    CHECK(bad == 0, "every algorithm in tune and in its register across the keyboard, the velocities and the knobs");
 }
 
 /* ---- a voice's notes, straight through the engine's calls ---- */
@@ -221,7 +220,7 @@ static WindHeard with(int a, int knob, float val)
 static void knobs(void)
 {
     int a;
-    for (a = 3; a < NALGO; a++) {                    /* (the sax's knobs: with its pressure table) */
+    for (a = 0; a < NALGO; a++) {
         char what[112];
         WindHeard dark = with(a, 3, 0.1f), bright = with(a, 3, 0.9f), b0 = with(a, 0, 0.0f), b1 = with(a, 0, 1.0f);
         snprintf(what, sizeof what, "%s: TONE 90 brighter than TONE 10 (highs %.4f against %.4f)", h1_algo_name(WIND, a),

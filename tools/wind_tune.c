@@ -6,7 +6,8 @@
  *
  *   cc -std=c11 -O2 -ffp-contract=off -w core/*.c tools/wind_tune.c -o build/wind_tune -lm && build/wind_tune
  *
- * Then paste the table into core/inst_wind.c, and run tests/wind.c. */
+ * Then paste the table into core/inst_wind.c. If the saxes' bands are refitted too, tune first: tools/wind_sax.c
+ * last, against the final tuning (the saxes' narrow bands move with a fraction of a cent). Then tests/wind.c. */
 #include <stdio.h>
 #include "../core/internal.h"
 #include "../core/h1.h"

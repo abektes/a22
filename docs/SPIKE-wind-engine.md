@@ -5,7 +5,7 @@ checks and the listening files are in `local/wind-spike/`, which git ignores. Ev
 nothing was run on an FM-1, and nobody has listened to the files yet. Pitch and register were read by
 autocorrelation, not by ear.
 
-## Status (2026-12-03: the port started, branch `wind-engine`)
+## Status (2026-12-03: ported, branch `wind-engine`)
 
 The owner chose the lineup ALTO, TENOR, SOPRANO, CLARI, BASS-CL, OBOE, FLUTE, PAN (room for the sax from the start) and
 poly with a slur on a reused voice. In the engine a new key takes a free voice, so two overlapping keys play two bores
@@ -13,15 +13,21 @@ and nothing slurs; a bore is kept only on a voice stolen while it sounds. Mono l
 owner kept poly (2026-12-03), so chords and pads play whole. WIND is engine 15 (`core/inst_wind.c`), in WIRE's rows (`wire_rows`), with:
 
 - a 29-point tuning table per algorithm (`tools/wind_tune.c`);
-- each algorithm's range, a note past it played an octave in (the flute's stable low end is A#3, the sax's top G5);
+- each algorithm's range, a note past it played an octave in (the flute's stable low end is A#3; ALTO D♭3 to E♭5,
+  TENOR A♭2 to D5, SOPRANO E3 to F#5: above, this sax model only overblows);
 - the breath kept in each model's band: the flute between 0.92 and 1.37, the clarinet between 0.62 and 0.82, the sax
-  just over its onset (which follows the reed, not the pitch: 0.77 stiff to 0.45 soft);
+  just over its onset (which follows the reed, not the pitch: 0.77 stiff to 0.45 soft), in a band that moves from
+  semitone to semitone and that each sax carries a table of (`tools/wind_sax.c`, fitted after the tuning: the bands
+  are narrow enough that a fraction of a cent moves them); REED over a narrow window on the saxes (0.45 to 0.55);
+- the saxes' vibrato on the pitch, a fifth of a semitone at VIBRATO 100 (on the breath it pushed them out of their
+  band), added after the note is folded into the range (else its dips at the range's bottom flipped an octave);
 - REED over each algorithm's window, and a sixth of STK's turbulence inside the reeds' bores (more tips the clarinet
   into its twelfth from A4 to C#5; the breath heard is the air layer outside the bore).
 
-CLARI, BASS-CL, OBOE, FLUTE and PAN pass `tests/wind.c` (in tune and in register, every key F2 to G6, velocities 1 to
-127, each knob's ends, VIBRATO at 100). The saxes do not yet: 58 misses of 390 in the suite's every-fourth-key grid, at a few pitches (around A3, F4, A4, F5) where the band over
-onset is narrow or broken. That is the next step, before anything is merged.
+All eight algorithms pass `tests/wind.c`: in tune and in their own register on every key from F2 to G6, at velocities
+1 to 127, each knob's ends and VIBRATO at 100. The saxes' bands are narrow (a few percent of pressure, a single point at
+four semitones), so a sax may still slip on a note in playing the grid does not try (a glide across a band's edge, the
+LFO on BREATH): for ears and the FM-1 to judge.
 
 ## Why
 

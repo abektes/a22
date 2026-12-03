@@ -26,7 +26,7 @@
 #              the treatments are shorter, longer and darker than the dry kits
 #   perc       PERC's eight modes heard on every algorithm, its sympathetic strings in SPACE's top, every
 #              note sounds and ends
-#   wind       WIND's models: CLARI to PAN in tune (5 cents) and in their own register across the keyboard, the
+#   wind       WIND's models: every algorithm in tune (5 cents) and in their own register across the keyboard, the
 #              velocities and the knobs' ends; a voice changing model plays as a fresh one, a slur keeps the bore,
 #              TONE, BREATH and VIBRATO do what they say
 #   arpmode    the SEQ / ARP page reaches every mode and leaves SHAKE again (issue #1), on the panel and in

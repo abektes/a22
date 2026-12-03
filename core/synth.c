@@ -32,7 +32,7 @@ static const f32 algo_gain[][NALGO] = {
     /* 11 CHIP     */ {0.50f, 0.53f, 0.39f, 0.55f, 0.50f, 0.52f, 1.10f, 0.58f},
     /* 12 CYCLE    */ {0.484f, 0.467f, 0.476f, 0.480f, 0.477f, 0.461f, 0.469f, 0.473f},   /* (the blends: STRING's and REED's mean) */
     /* 13 SKINS    */ {1.040f, 0.875f, 1.308f, 0.854f, 0.927f, 0.788f, 1.166f, 0.797f},
-    /* 14 WIND     */ {0.616f, 0.538f, 0.609f, 0.292f, 0.282f, 0.249f, 0.192f, 0.195f},   /* (a held chord at -19.5 dBFS) */
+    /* 14 WIND     */ {0.588f, 0.557f, 0.568f, 0.292f, 0.282f, 0.249f, 0.192f, 0.195f},   /* (a held chord at -19.5 dBFS) */
 };
 typedef char a22_gain_rows[sizeof algo_gain / sizeof algo_gain[0] == NINST ? 1 : -1];
 
