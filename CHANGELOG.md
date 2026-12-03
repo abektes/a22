@@ -14,6 +14,11 @@ Not released yet. The project keys (docs/PLAN-project-keys.md).
   one you're in (the last saved to or loaded) says `SAVE OVER P3? AGAIN`, and the same keys within three seconds save.
   Saving back to the project you're in, or to an empty one, goes straight in. A project a computer writes, or that is
   deleted, or a tape cleared with CLEAR ALL, leaves you in no project. `tests/projpanel.txt`, `tests/projfiles.py`.
+- Delete on the panel: **SAVE + REC + the key** asks `DELETE P2? AGAIN`, and the same keys within three seconds delete
+  the project (`P2 DELETED`); an empty one says `P2 EMPTY`. A save or load of it still waiting goes, and a computer's
+  write to it is given up (the panel wins, as for a save). The same with a white key empties that snapshot (`CLEAR SNAP
+  3? AGAIN`, then `SNAP 3 CLEARED`). With SAVE held, REC records nothing, clears nothing and asks no CLEAR ALL, and
+  SAVE's hold resets nothing. `tests/projpanel.txt` cases 16 to 20, `tests/projfiles.py`.
 
 ## 0.8.0
 

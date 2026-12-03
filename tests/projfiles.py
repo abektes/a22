@@ -163,6 +163,24 @@ def main():
     panel_save(5, after=100)
     expect("toast", "SAVE_OVER_P3?_AGAIN")
 
+    # a delete from the panel (SAVE + REC + the key twice, PLAN-project-keys K3) while a computer's write to that project
+    # is under way: the panel wins, the project is gone, and the write resumed is refused
+    run(3200)
+    c.write(1, p1, stop_after=1024)
+    link.cmd(f"buttons {SAVE | REC}")
+    run(60)
+    key(3, 60)
+    key(3, 60)
+    link.cmd("buttons 0")
+    run(300)
+    expect("proj.2", -1)
+    try:
+        c.write(1, p1)
+        check(False, "the given-up write to the deleted project, resumed, is refused")
+    except C.CompanionError:
+        check(True, "the given-up write to the deleted project, resumed, is refused")
+    check(c.files()[1]["size"] == 0, "and P2 lists as empty")
+
     link.close()
     print(f"projfiles: {fails} failed")
     return 1 if fails else 0

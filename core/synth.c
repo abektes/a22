@@ -2489,6 +2489,13 @@ static void handle(uint32_t e)
     case EV_SNAP_LOAD:
         snap_load(a & 7);
         break;
+    case EV_SNAP_CLEAR: {
+        uint8_t *q = (uint8_t *)&st.snap[a & 7];
+        uint32_t k;
+        for (k = 0; k < (uint32_t)sizeof st.snap[0]; k++) q[k] = 0;
+        saved_n++;                               /* (what the state saves changed: saved as a setting is) */
+        break;
+    }
     case EV_REC:
         if (st.seq[0] == SEQ_STEP) {
             step_write = !step_write;

@@ -144,6 +144,10 @@ F#, G#, A# and C# for projects 1 to 4.
   plays has changed since it was last saved to a project or loaded from one, the screen asks **LOAD P2? AGAIN**: the
   same keys within three seconds load it, and anything else keeps your work. The sound stops for the load (CC 123 goes out), and from then on
   the project's tape and settings are what plays, saving themselves as always.
+- **SAVE + REC + the key** deletes a project: the screen asks **DELETE P2? AGAIN**, and the same keys within three
+  seconds delete it (**P2 DELETED**). Press SAVE first: with SAVE held, REC records nothing and clears nothing. The same
+  with a white key empties that snapshot (**CLEAR SNAP 3? AGAIN**). The companion page's **Delete** does it from a
+  computer.
 - With **SAVE** held, the black keys that hold a project light up.
 
 **Back them up.** The projects live in the part of the FM-1's flash that firmwares share, so one installed after A22
@@ -247,6 +251,7 @@ MIDI in gold for such a track, and a key played on it with no computer listening
 | SAVE | Save the settings now |
 | SAVE + white key 1–8 | Load that snapshot, or save to it if empty. **SAVE + EDIT + key** saves over it |
 | SAVE + F#, G#, A#, C# | Load project 1 to 4 (the tape stopped), or save to it if empty. **SAVE + EDIT + key** saves to it (see Projects) |
+| SAVE + REC + key | Delete that project, or empty that snapshot (asked again first) |
 | hold SAVE | Reset the algorithm's knobs. About two seconds: the engine. Four: every engine and the GLOBAL and KEYS pages |
 | hold SEQ | Swap TAPE and STEP |
 | hold ARP | CHORDS (see Chords) |

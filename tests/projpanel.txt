@@ -352,3 +352,136 @@ release EDIT
 release SAVE
 wait 100
 expect toast SAVE_OVER_P1?_AGAIN
+# 16 SAVE + REC (docs/PLAN-project-keys.md K3): REC pressed with SAVE held takes no take, clears no track and asks no
+#    CLEAR ALL, however long it is held; SAVE's own hold resets nothing either
+tap REC
+wait 100
+key 12 down
+wait 300
+key 12 up
+wait 400
+tap REC
+wait 600
+expect loop_size 28
+press SAVE
+wait 50
+press REC
+wait 3300
+release REC
+wait 50
+release SAVE
+wait 300
+key 14 down
+wait 100
+key 14 up
+wait 600
+expect loop_size 28
+# 17 SAVE + REC + A#: DELETE P3? AGAIN; the same keys again delete it, and its light goes out
+press SAVE
+press REC
+wait 50
+key 5 down
+wait 50
+key 5 up
+release REC
+release SAVE
+wait 100
+expect toast DELETE_P3?_AGAIN
+expect proj.3 2
+press SAVE
+press REC
+wait 50
+key 5 down
+wait 50
+key 5 up
+wait 300
+expect toast P3_DELETED
+expect key_leds 0x10a
+release REC
+release SAVE
+wait 300
+expect proj.3 -1
+# 18 an empty project: P3 EMPTY, nothing asked
+press SAVE
+press REC
+wait 50
+key 5 down
+wait 50
+key 5 up
+release REC
+release SAVE
+wait 100
+expect toast P3_EMPTY
+# 19 a save of P4 asked, then its delete: the delete is the later ask, and P4 ends deleted
+press SAVE
+press EDIT
+wait 40
+key 8 down
+wait 40
+key 8 up
+wait 40
+key 8 down
+wait 40
+key 8 up
+release EDIT
+press REC
+wait 40
+key 8 down
+wait 40
+key 8 up
+wait 40
+key 8 down
+wait 40
+key 8 up
+release REC
+release SAVE
+wait 2000
+expect proj.4 -1
+# 20 snapshots: SAVE + REC + a white key empties that snapshot (CLEAR SNAP 1? AGAIN, again: SNAP 1 CLEARED), an
+#    empty one says SNAP 2 EMPTY, and an emptied one saves again with SAVE + the key
+press SAVE
+wait 50
+key 0 down
+wait 50
+key 0 up
+release SAVE
+wait 100
+expect toast SNAP_1_SAVED
+press SAVE
+press REC
+wait 50
+key 0 down
+wait 50
+key 0 up
+release REC
+release SAVE
+wait 100
+expect toast CLEAR_SNAP_1?_AGAIN
+press SAVE
+press REC
+wait 50
+key 0 down
+wait 50
+key 0 up
+release REC
+release SAVE
+wait 100
+expect toast SNAP_1_CLEARED
+press SAVE
+press REC
+wait 50
+key 2 down
+wait 50
+key 2 up
+release REC
+release SAVE
+wait 100
+expect toast SNAP_2_EMPTY
+press SAVE
+wait 50
+key 0 down
+wait 50
+key 0 up
+release SAVE
+wait 100
+expect toast SNAP_1_SAVED

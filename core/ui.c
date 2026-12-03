@@ -489,8 +489,10 @@ static SMALL void toast(const char *a, int num, int has_num, const char *b, int 
 static int proj_req, proj_req_p;                 /* an ask not yet taken: 1 save, 2 load; its project */
 static uint32_t proj_have;                       /* bit p: project p holds a record */
 static int proj_saving = -1;                     /* the project being saved, -1 none */
-static int proj_ask = -1;                        /* LOAD P? AGAIN or SAVE OVER P? AGAIN asked: the project, -1 none */
-static int proj_ask_save;                        /* which: 1 SAVE OVER, 0 LOAD */
+static int proj_ask = -1;                        /* a question asked (LOAD P? AGAIN, SAVE OVER P? AGAIN, DELETE P?
+                                                  * AGAIN, CLEAR SNAP n? AGAIN): the project or snapshot, -1 none */
+enum { ASK_LOAD, ASK_SAVE, ASK_DELETE, ASK_SNAP };
+static int proj_ask_kind;                        /* which (one never answers another) */
 static uint32_t proj_ask_ms;
 static int proj_cur = -1;                        /* the project you're in: the last saved to or loaded, -1 none (a
                                                   * save over it asks nothing, over another one that holds
@@ -525,9 +527,9 @@ static SMALL void proj_key(int p, int save)
     if (save || !(proj_have >> p & 1u)) {        /* (an empty project: SAVE + key saves to it, as to an empty
                                                   * snapshot) */
         if ((proj_have >> p & 1u) && p != proj_cur &&
-            !(proj_ask == p && proj_ask_save && now - proj_ask_ms < 3000u)) {
+            !(proj_ask == p && proj_ask_kind == ASK_SAVE && now - proj_ask_ms < 3000u)) {
             proj_ask = p;                        /* (over another project's work: asked first) */
-            proj_ask_save = 1;
+            proj_ask_kind = ASK_SAVE;
             proj_ask_ms = now;
             proj_toast("SAVE OVER P", p, "? AGAIN");
             return;
@@ -546,9 +548,9 @@ static SMALL void proj_key(int p, int save)
         proj_toast("STOP TAPE FIRST", -1, 0);
         return;
     }
-    if (proj_work_changed() && !(proj_ask == p && !proj_ask_save && now - proj_ask_ms < 3000u)) {
+    if (proj_work_changed() && !(proj_ask == p && proj_ask_kind == ASK_LOAD && now - proj_ask_ms < 3000u)) {
         proj_ask = p;
-        proj_ask_save = 0;
+        proj_ask_kind = ASK_LOAD;
         proj_ask_ms = now;
         proj_toast("LOAD P", p, "? AGAIN");
         return;
@@ -556,6 +558,49 @@ static SMALL void proj_key(int p, int save)
     proj_ask = -1;
     proj_req = 2;
     proj_req_p = p;
+}
+
+/* a question answered: the same kind asked of the same one within three seconds (else asked now: 0) */
+static SMALL int proj_answered(int i, int kind, const char *a, const char *b)
+{
+    if (proj_ask == i && proj_ask_kind == kind && now - proj_ask_ms < 3000u) {
+        proj_ask = -1;
+        return 1;
+    }
+    proj_ask = i;
+    proj_ask_kind = kind;
+    proj_ask_ms = now;
+    proj_toast(a, i, b);
+    return 0;
+}
+
+/* SAVE + REC + a project's key (docs/PLAN-project-keys.md K3): DELETE P2? AGAIN, then the port deletes it */
+static SMALL void proj_delete_key(int p)
+{
+    if (!proj_known)
+        return;
+    if (!(proj_have >> p & 1u)) {
+        proj_toast("P", p, " EMPTY");
+        return;
+    }
+    if (!proj_answered(p, ASK_DELETE, "DELETE P", "? AGAIN"))
+        return;
+    proj_req = 3;
+    proj_req_p = p;
+}
+
+/* SAVE + REC + a white key: CLEAR SNAP 3? AGAIN, then that snapshot is emptied */
+static SMALL void snap_clear_key(int i)
+{
+    if (!st.snap[i].used) {
+        proj_toast("SNAP ", i, " EMPTY");
+        return;
+    }
+    if (!proj_answered(i, ASK_SNAP, "CLEAR SNAP ", "? AGAIN"))
+        return;
+    eng_post(EV_SNAP_CLEAR, i);
+    proj_toast("SNAP ", i, " CLEARED");
+    mark_dirty();
 }
 
 int h1_proj_take(int *p)
@@ -581,6 +626,10 @@ void h1_proj_news(uint32_t have, int saving)
 
 SMALL void h1_proj_done(int kind, int p, int ok)
 {
+    if (kind == 4) {                             /* (deleted from the panel: the work that plays is as it was) */
+        proj_toast("P", p, ok ? " DELETED" : " NOT DELETED");
+        return;
+    }
     if (kind == 3) {                             /* (a computer wrote it: the work that plays is as it was, and no
                                                   * longer the project's) */
         if (p == proj_cur) proj_cur = -1;
@@ -791,17 +840,23 @@ SMALL void h1_key(int key, int down)
                 btn_fired[H1_BTN_SAVE] = 3;
                 if (btn_held & (1u << H1_BTN_EDIT))
                     btn_fired[H1_BTN_EDIT] = 3;  /* (EDIT let go: no knob strip pinned) */
-                proj_key(i, (btn_held & (1u << H1_BTN_EDIT)) != 0);
+                if (btn_held & (1u << H1_BTN_REC))
+                    proj_delete_key(i);          /* (SAVE + REC + the key: delete) */
+                else
+                    proj_key(i, (btn_held & (1u << H1_BTN_EDIT)) != 0);
                 return;
             }
     }
-    if (down)
-        proj_ask = -1;                           /* (LOAD P? AGAIN: any other key keeps the work) */
     /* SAVE + White Keys 1..8: Instant Patch Snapshots! */
     if (down && (btn_held & (1u << H1_BTN_SAVE))) {
         for (i = 0; i < NSNAP; i++) {
             if (key == SNAP_KEYS[i]) {
                 btn_fired[H1_BTN_SAVE] = 3;
+                if (btn_held & (1u << H1_BTN_REC)) {   /* (SAVE + REC + the key: empty it) */
+                    snap_clear_key(i);
+                    return;
+                }
+                proj_ask = -1;                   /* (a question about a project: kept, not answered) */
                 if ((btn_held & (1u << H1_BTN_EDIT)) || !st.snap[i].used) {
                     eng_post(EV_SNAP_SAVE, i);
                     toast("SNAP ", i + 1, 1, " SAVED", -1);
@@ -815,6 +870,8 @@ SMALL void h1_key(int key, int down)
             }
         }
     }
+    if (down)
+        proj_ask = -1;                           /* (a question asked: any other key keeps what it was about) */
     if (down && fx_hand && !key_down[key]) {
         for (i = 0; i < NSNAP; i++) {
             if (key == SNAP_KEYS[i]) {
@@ -1063,6 +1120,15 @@ SMALL void h1_button(int btn, int down)
     }
     if (btn == H1_BTN_EDIT) edit_at = master_raw;
     set_asked = 0;
+    if ((btn == H1_BTN_REC && (btn_held & (1u << H1_BTN_SAVE))) ||
+        (btn == H1_BTN_SAVE && (btn_held & (1u << H1_BTN_REC)) && !btn_fired[H1_BTN_REC])) {
+        btn_held |= 1u << btn;                   /* SAVE + REC (+ a key: delete, K3): REC takes no take and no hold */
+        btn_ms[btn] = now;                       /* (clear), SAVE no save and no reset, either pressed first */
+        btn_fired[H1_BTN_REC] = 3;
+        btn_fired[H1_BTN_SAVE] = 3;
+        clear_all_keep();
+        return;
+    }
     if (btn != H1_BTN_SAVE && btn != H1_BTN_EDIT)
         proj_ask = -1;                           /* (LOAD P? AGAIN: any other button keeps the work) */
     btn_held |= 1u << btn;

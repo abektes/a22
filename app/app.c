@@ -697,7 +697,8 @@ static struct {
     int load_rc;                         /* the last load's: 0 taken, -1 no such project, -2 refused (recording, or the
                                           * record no longer checks), -3 its state refused */
     uint32_t loads;                      /* loads done since the start */
-} proj = {{-1, -1, -1, -1}, {0}, 0, 0, 0, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0};
+    uint32_t delm;                       /* deletes asked from the panel, bit p project p (SAVE + REC + its key) */
+} proj = {{-1, -1, -1, -1}, {0}, 0, 0, 0, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0};
 
 static int proj_next(void)               /* the next save asked for, -1 none */
 {
@@ -817,7 +818,7 @@ int app_file_read(uint32_t i, uint32_t off, uint8_t *dst, uint32_t n)
 
 int app_file_busy(void)
 {
-    return !h1_loop_quiet() || proj.to >= 0 || proj.wantm || proj.load >= 0;
+    return !h1_loop_quiet() || proj.to >= 0 || proj.wantm || proj.load >= 0 || proj.delm;
 }
 
 int app_file_begin(uint32_t i, uint32_t size)
@@ -1025,6 +1026,11 @@ static void proj_panel(void)
     else if (k == 2) {
         proj.load = p;                           /* (a newer load in place of one still waiting for the silence) */
         proj.load_wait = 0;
+    } else if (k == 3) {                         /* a delete: the later ask, so a save or load of it waiting goes */
+        proj.wantm &= ~(1u << p);
+        if (proj.load == p)
+            proj.load = -1;
+        proj.delm |= 1u << p;
     }
     for (k = 0; k < PROJ_N; k++)
         if (proj.of[k] >= 0)
@@ -1040,6 +1046,17 @@ static int proj_step(void)
     int s;
     if (proj.to >= 0) {
         proj_write();
+        return 1;
+    }
+    if (proj.delm && ring.to < 0) {              /* a delete from the panel, after a save under way: every copy's magic
+                                                  * zeroed (app_file_delete), 4 bytes a slot. A computer's write to it
+                                                  * is given up first, as for a save: the panel wins */
+        for (s = 0; !(proj.delm >> s & 1u); s++)
+            ;
+        proj.delm &= ~(1u << s);
+        if (fw.on && fw.i == (uint32_t)s)
+            proj_file_drop();
+        h1_proj_done(4, s, app_file_delete((uint32_t)s) == 0);
         return 1;
     }
     if (proj.wantm && ring.to < 0 && !h1_loop_taking()) {

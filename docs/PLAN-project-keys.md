@@ -60,7 +60,7 @@ Decided 2026-12-02: the owner took all four as recommended.
   - Done (`0e5cf2a`): as planned, and the load's and the save's questions are told apart (`proj_ask_save`), so one
     never confirms the other. A computer writing the project you're in also leaves you in none (it no longer holds
     what plays). Tests: `tests/projpanel.txt` cases 13 to 15 (CLEAR ALL too), `tests/projfiles.py`.
-- [ ] **K3. Delete on the panel** (decisions 2 and 3).
+- [x] **K3. Delete on the panel** (decisions 2 and 3).
   - `core/ui.c`: with SAVE held, REC pressed takes no tap and no hold (`btn_fired[H1_BTN_REC] = 3`). SAVE + REC +
     a project's key asks `DELETE P2? AGAIN`; again within three seconds, `h1_proj_take` gives a delete (kind 3). An
     empty project says `P2 EMPTY`.
@@ -77,6 +77,11 @@ Decided 2026-12-02: the owner took all four as recommended.
     toast said, the light out); a restart keeps it deleted; REC with SAVE held arms nothing and clears nothing (the
     tape's events unchanged, no CLEAR ALL?). `tests/projects.txt`: a delete while a save of the same project waits.
     A snapshot check in `tests/projpanel.txt`: SAVE + REC + a white key empties that snapshot only.
+  - Done: as planned. REC pressed with SAVE held (or SAVE with REC held, before REC did anything) takes neither
+    button's tap or hold, and the question asked survives it. The questions share one helper (`proj_answered`), each
+    of its own kind, so none answers another. Tests: `tests/projpanel.txt` cases 16 to 20 (SAVE + REC held 3.3 s
+    leaves the tape as it was; a save and then a delete of P4 asked together end with P4 deleted), `tests/projfiles.py`
+    (a delete while a computer writes that project).
 - [ ] **K4. Docs.**
   - README: the Projects section (empty projects save with SAVE + key, the question over another project, delete on
     the panel and on the companion page), the hotkey table's SAVE rows, and SAVE + REC.
