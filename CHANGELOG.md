@@ -5,7 +5,17 @@ A22's own history starts here. It is derived from h1 as of its 0.3.0; h1's histo
 
 ## 1.0.0
 
-Not released yet. Fixes from a review of 0.9.0; no new features.
+Identity `FM-1_4122010000`. Released 2026-12-03. Fixes from a review of 0.9.0; no new features. Run on one FM-1 (CI's
+test package of the same code), installed over 0.9.0 with the fast install, first try, no crash recorded:
+- the image is 572,104 B of the 581,564 B slot; SRAM keeps 8,792 B free;
+- eight-note chords on WIND's eight algorithms with PLATE: 36% of the audio time on average, peak 39%, 58 to 62 frames
+  a second;
+- the four projects unchanged to the byte over the install;
+- a four-bar house loop (bass, four-note stabs and a lead) played in over MIDI on ANALOG SUPER, STACK JUNO, SHAPER
+  CZ-SAW and WIND ALTO: peak 60% of the audio time (ANALOG SUPER), 35 to 58 frames a second, no late or shed audio.
+
+The Firmware Hub reported no problem on a unit with the newer flash chip (UC25HQ80). The stems and the loop's MIDI in a
+DAW are still to be checked.
 
 **WIND**
 - A voice taken over while it sounds (a stolen one) could read samples the note before it never cleared, for up to
