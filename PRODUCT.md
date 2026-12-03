@@ -24,8 +24,8 @@ or an engine's page in seconds.
 
 ## Positioning
 
-Lead with the sound engines: fourteen engines (FM-4, ELECTRIC, STACK, ANALOG, SHAPER, WIRE, HAZE, MONO, KIT,
-PERC, WAVE, CHIP, CYCLE, SKINS), eight algorithms each (112 in all), four live knobs each. The four-track tape,
+Lead with the sound engines: fifteen engines (FM-4, ELECTRIC, STACK, ANALOG, SHAPER, WIRE, HAZE, MONO, KIT,
+PERC, WAVE, CHIP, CYCLE, SKINS, WIND), eight algorithms each (120 in all), four live knobs each. The four-track tape,
 effects, mixer, sequencers and USB audio/MIDI support that, and the animated colour pictures show it.
 
 ## Operating Context

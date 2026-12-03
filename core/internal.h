@@ -8,8 +8,9 @@
 #define NVOICE 8
 #define NSTEP 64                 /* step sequencer max steps */
 #define NSNOTE 8                 /* polyphony per step */
-#define NINST 14                 /* 14 engines: FM-4, ELECTRIC, STACK, ANALOG, SHAPER, WIRE, HAZE, MONO, KIT, PERC,
-                                  * WAVE, CHIP, CYCLE, SKINS (new ones go at the end: a saved tape names engines by number) */
+#define NINST 15                 /* 15 engines: FM-4, ELECTRIC, STACK, ANALOG, SHAPER, WIRE, HAZE, MONO, KIT, PERC,
+                                  * WAVE, CHIP, CYCLE, SKINS, WIND (new ones go at the end: a saved tape names engines by
+                                  * number) */
 #define NSLOT 16                 /* state slots for engines: room for four more than NINST (state version 5) */
 #define NALGO 8                  /* 8 curated algorithms/presets per engine */
 #define NTRACK 4                 /* 4-Track Virtual Tape (T1..T4) */
@@ -267,7 +268,10 @@ typedef struct InstDef {
 
 extern const InstDef inst_fm4, inst_electric, inst_stack, inst_analog, inst_shaper;
 extern const InstDef inst_wire, inst_haze, inst_mono, inst_kit, inst_perc, inst_wave, inst_chip, inst_cycle;
-extern const InstDef inst_skins;
+extern const InstDef inst_skins, inst_wind;
+#define WIRE_ROW 2048u
+extern int16_t wire_rows[NVOICE][WIRE_ROW]; /* a voice's delay row (core/inst_wire.c, in the pool): WIRE's strings and
+                                             * WIND's bores, the voice's own (v->idx), so the two cores never share one */
 f32 perc_mode_ratio(int algo, int m);    /* PERC's mode table (tests/perc.c) */
 #ifndef H1_DEVICE
 void perc_test_modes(int n);             /* tests/perc.c: PERC with only its first n modes */

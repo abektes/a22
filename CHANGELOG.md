@@ -3,6 +3,28 @@
 A22's own history starts here. It is derived from h1 as of its 0.3.0; h1's history is in
 [jakehandy/h1's CHANGELOG](https://github.com/jakehandy/h1/blob/main/CHANGELOG.md).
 
+## Unreleased
+
+Not released yet.
+
+**WIND, engine 15: blown instruments, physically modelled**
+- The Synthesis ToolKit's saxophone, clarinet and flute (Perry R. Cook and Gary P. Scavone, MIT-style), ported to the
+  core's C with their maths unchanged: the breath blows a reed (or a jet, the flute) at the end of a bore, and the bore
+  plays the note. ALTO, TENOR, SOPRANO, CLARI, BASS-CL, OBOE, FLUTE and PAN; BREATH, REED, VIBRATO and TONE. A note
+  that follows one still sounding slurs (the bore keeps ringing); the vibrato comes in a quarter second after a note
+  starts. [docs/SPIKE-wind-engine.md](docs/SPIKE-wind-engine.md) is how it was chosen and measured.
+- STK's models go out of tune (the sax a sample flat, the flute up to 30 cents) and jump to another register outside
+  narrow settings. WIND carries a tuning table for each algorithm (`tools/wind_tune.c` fits it), keeps the breath and
+  the reed where each model plays the note itself, and plays a note past an instrument's range an octave in. CLARI,
+  BASS-CL, OBOE, FLUTE and PAN are within 5 cents and in their own register on every key from F2 to G6, at velocities
+  1 to 127 and at each knob's ends (`tests/wind.c`). **The three saxes are not held yet:** they play their own register
+  only just over the pressure where they start to sound, and their table is the next step.
+- No RAM of its own: a voice's bores live in WIRE's row for that voice, and a note clears only what it can read, the
+  same to the bit as clearing the whole row (`tests/sleep.c`). On this Mac the models are the cheapest engines A22
+  has (2.8 to 3.6 ms a second for eight voices, FM-4 KEYS 10.7). Not run on an FM-1; the image's size comes from CI.
+- `tests/cores.c`: the 112 sections of the fourteen engines before WIND are the same to the bit; WIND adds eight, and
+  the five after them follow WIND now (the walk through PRESETS reaches it after SKINS).
+
 ## 0.8.0
 
 Identity `FM-1_4122000800`. Released 2026-12-02. Chord pads and a chord loop for the DAW, four projects kept on the

@@ -61,6 +61,10 @@ static const uint8_t ALGO_K0[][NALGO][4] = {
      *   STUDIO, LIVE, TIGHT, VINTAGE, ORCH, HALL, MARCH, SHELLAC (ROOM 0: the reflections off) */
     {{50, 50, 60, 0}, {50, 60, 56, 58}, {52, 34, 66, 0}, {46, 50, 42, 14},
      {50, 54, 56, 0}, {48, 66, 50, 66}, {54, 36, 64, 0}, {46, 52, 36, 22}},
+    /* 14 WIND     (K1 BREATH, K2 REED, K3 VIBRATO, K4 TONE):
+     *   ALTO, TENOR, SOPRANO, CLARI, BASS-CL, OBOE, FLUTE, PAN (FLUTE and PAN: K2 the puff of air at the start) */
+    {{45, 50, 40, 60}, {50, 45, 35, 45}, {40, 55, 45, 70}, {45, 50, 30, 55},
+     {50, 45, 25, 40}, {40, 60, 35, 75}, {45, 35, 45, 65}, {60, 55, 15, 55}},
 };
 typedef char a22_k0_rows[sizeof ALGO_K0 / sizeof ALGO_K0[0] == NINST ? 1 : -1];
 
