@@ -5,7 +5,14 @@ A22's own history starts here. It is derived from h1 as of its 0.3.0; h1's histo
 
 ## 0.9.0
 
-Not released yet. A fifteenth engine, WIND, and the project keys (docs/PLAN-project-keys.md).
+Identity `FM-1_4122000900`. Released 2026-12-03. A fifteenth engine, WIND, and the project keys
+(docs/PLAN-project-keys.md). Run on one FM-1 (CI's test package of the same code), installed over 0.8.1-test with the
+fast install in 22 s, no crash recorded:
+- the image is 571,984 B of the 581,564 B slot; SRAM keeps 8,792 B free (600 B past the 8 KB spare);
+- eight-note chords on WIND's eight algorithms (the effect asleep, MIX 0): 35% of the audio time on average, peak 38%,
+  55 to 61 frames a second;
+- the four projects unchanged to the byte over the install; the owner played WIND and the project keys (save, load,
+  delete) by hand.
 
 **Projects**
 - **SAVE + the key** on an empty project saves to it, as SAVE + a white key does to an empty snapshot; on a project
