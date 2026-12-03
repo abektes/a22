@@ -705,7 +705,8 @@ def manual():
             another that holds something after SAVE OVER P2? AGAIN (the same keys within three seconds). SAVE + the key
             saves to an empty project, and loads one that holds something with the tape stopped: over changed work it
             asks LOAD P2? AGAIN first. SAVE + REC + the key deletes a project after DELETE P2? AGAIN, and with a white
-            key empties that snapshot. With SAVE held the keys that hold a project light up. Another firmware may write over them: keep them on a
+            key empties that snapshot. With SAVE held the keys that hold a project light up. Another firmware may
+            write over them: keep them on a
             computer with the <a href="companion/">companion page</a> (Chrome or Edge, Back up all).</p>
           <h3>Chords</h3>
           <p>Hold ARP for CHORDS. In MODE PADS the eight white keys from the lowest F play eight chords in the KEYS page's
