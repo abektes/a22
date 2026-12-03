@@ -16,6 +16,7 @@ typedef struct WindHeard { double cents, rms, noise, edge; int reg; } WindHeard;
 #define WP_OFF 30870
 #define WP_LEN 22050
 static float wp_buf[WP_N];
+static float wp_vel_sens = 0.6f;            /* (ENV VEL, the mod envelope's velocity: 0.6 its home) */
 
 /* Holds KEY (a MIDI note: the engine adds the algorithm's octave) on ALGO with knobs K (0..1) at velocity VEL, and
  * reads it against SOUNDING, the pitch it should sound (MIDI). */
@@ -40,7 +41,7 @@ static WindHeard wind_hear_bent(int algo, int key, double sounding, const float 
     b.algo = algo;
     b.sr = 44100.0f;
     b.isr = 1.0f / 44100.0f;
-    b.vel_sens = 0.6f;
+    b.vel_sens = wp_vel_sens;
     b.bend = bend;
     inst_wind.block(&b);
     v.stage = 3;

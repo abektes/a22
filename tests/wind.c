@@ -11,10 +11,10 @@
  *                  fresh voice
  *   taken over     a voice taken over while it still sounds the same model (a stolen one) keeps its bore: its
  *                  new note follows on without the silence a fresh voice starts from
- *   the reach      a fresh note reads only what it cleared: over a row full of another note's samples, every
+ *   the reach      a fresh note reads only what it cleared, and a voice taken over only what its notes wrote: over a row full of another note's samples, every
  *                  algorithm on keys F1 to G7 (past every range, so folded both ways), the pitch bent 2 semitones
  *                  either way as it plays, the same to the bit as with the whole row cleared
- *   the knobs      TONE brightens, BREATH makes it breathier (less of it periodic), VIBRATO waits a quarter second
+ *   the knobs      TONE brightens, BREATH makes it breathier (less of it periodic), VIBRATO waits a quarter second, then is there
  * (A fresh note clearing only what it can read is held by tests/sleep.c, through the whole engine.) */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
@@ -30,9 +30,6 @@
 static int fails, checks;
 #define CHECK(c, what) do { checks++; if (!(c)) { fails++; printf("FAIL line %d: %s\n", __LINE__, what); } } while (0)
 
-int wind_test_octave(int algo);
-f32 wind_test_sounding(int algo, int key);
-void wind_test_whole_row(int on);
 
 static void home(int a, float k[4])
 {
@@ -43,7 +40,6 @@ static void home(int a, float k[4])
 }
 
 /* ---- in tune, in register ---- */
-void wind_test_range(int algo, int *lo, int *hi);
 
 static int tune_row_bent(int a, const float k[4], int vel, float bend, const char *what)
 {
@@ -52,7 +48,7 @@ static int tune_row_bent(int a, const float k[4], int vel, float bend, const cha
     for (key = 41; key <= 91; key += WIND_STEP) {
         double sounding = wind_test_sounding(a, key) + bend;   /* (a key past the range plays an octave in) */
         WindHeard h;
-        if (sounding < lo || sounding > hi + 0.5)
+        if (sounding < lo - 0.5 || sounding > hi + 0.5)
             continue;                            /* (bent past the range's end: it folds, as it should) */
         h = wind_hear_bent(a, key, sounding, k, vel, bend);
         if (h.reg != WP_OWN || fabs(h.cents) > 5.0) {
@@ -219,6 +215,40 @@ static void reach(void)
     CHECK(bad == 0, "a fresh note reads only what it cleared, on every key, folded both ways, the pitch bent");
 }
 
+/* a voice taken over while it sounds: a high note over junk, then a low one on the same voice, DELAY blocks on. Until
+ * the high note has written its whole row, the low one starts clean; after, it keeps the bore (all of it written) */
+static uint32_t taken_over_junk(int a, int delay, int whole)
+{
+    uint32_t i, h;
+    for (i = 0; i < WIRE_ROW; i++) wire_rows[2][i] = (int16_t)(((i * 2654435761u) >> 16) | 0x4001u);
+    wind_test_whole_row(whole);
+    blk(a);
+    memset(&vv, 0, sizeof vv);
+    vv.idx = 2;
+    vv.r1 = 0.3f; vv.r2 = 0.6f;
+    note(&vv, 84);
+    play(&vv, delay, 0);
+    note(&vv, 36);
+    h = play(&vv, 120, 0);
+    wind_test_whole_row(0);
+    return h;
+}
+
+static void reach_taken_over(void)
+{
+    static const int DELAY[] = {1, 2, 4, 8, 16, 32, 48, 62, 63, 64, 65, 80, 120};
+    int a, d, bad = 0;
+    for (a = 0; a < NALGO; a++)
+        for (d = 0; d < (int)(sizeof DELAY / sizeof DELAY[0]); d++)
+            if (taken_over_junk(a, DELAY[d], 0) != taken_over_junk(a, DELAY[d], 1)) {
+                if (bad < 8) printf("  %s taken over %d blocks in reads past what it cleared\n", h1_algo_name(WIND, a), DELAY[d]);
+                bad++;
+            }
+    printf("wind: %d algorithms x %d takeovers over junk, %d read past their clear\n", NALGO,
+           (int)(sizeof DELAY / sizeof DELAY[0]), bad);
+    CHECK(bad == 0, "a voice taken over reads only what its notes wrote or cleared");
+}
+
 /* ---- the knobs ---- */
 static WindHeard with(int a, int knob, float val)
 {
@@ -250,6 +280,12 @@ static void knobs(void)
         memset(&vv, 0, sizeof vv); note(&vv, 60); h1 = play(&vv, 270, 0);
         snprintf(what, sizeof what, "%s: no vibrato in the first 200 ms", h1_algo_name(WIND, a));
         CHECK(h0 == h1, what);
+        blk(a); bk.k[2] = 0.0f; inst_wind.block(&bk);       /* and by 0.75 s it is there */
+        memset(&vv, 0, sizeof vv); note(&vv, 60); play(&vv, 1034, 0); h0 = play(&vv, 400, 0);
+        blk(a); bk.k[2] = 1.0f; inst_wind.block(&bk);
+        memset(&vv, 0, sizeof vv); note(&vv, 60); play(&vv, 1034, 0); h1 = play(&vv, 400, 0);
+        snprintf(what, sizeof what, "%s: the vibrato there after 0.75 s", h1_algo_name(WIND, a));
+        CHECK(h0 != h1, what);
     }
 }
 
@@ -259,6 +295,7 @@ int main(void)
     in_tune();
     models();
     reach();
+    reach_taken_over();
     knobs();
     printf("wind: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
