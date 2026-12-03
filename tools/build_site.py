@@ -284,7 +284,7 @@ img { display: block; image-rendering: pixelated; }
 .sheet { margin-top: clamp(28px, 5vh, 48px); }
 .bank { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 clamp(24px, 3vw, 44px);
   padding: 0 clamp(20px, 3vw, 32px) clamp(20px, 3vw, 32px) var(--gutter); }
-.band { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+.band { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 16px;
   background: var(--ink-c); margin: 0 calc(-1 * clamp(20px, 3vw, 32px)) clamp(20px, 3vw, 28px) calc(-1 * var(--gutter));
   padding: 12px clamp(20px, 3vw, 32px) 12px var(--gutter); border-block: 1px solid rgb(20 23 28 / .25); }
 .band h2 { font-size: clamp(28px, 3vw, 38px); display: flex; align-items: baseline; gap: 14px; }
