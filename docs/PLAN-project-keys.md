@@ -87,9 +87,22 @@ Decided 2026-12-02: the owner took all four as recommended.
     the panel and on the companion page), the hotkey table's SAVE rows, and SAVE + REC.
   - The site's manual (`tools/build_site.py`), the CHANGELOG's next section, and PRODUCT.md if the shortcut list there
     changes.
-- [ ] **K5. On the FM-1.** With the owner's OK and the working tape saved to a free project first, as for 0.8.0:
+- [x] **K5. On the FM-1.** With the owner's OK and the working tape saved to a free project first, as for 0.8.0:
   each gesture, its toast as the screen reader says it, the lights, a delete through a power cycle, and SAVE + REC
   doing nothing to the tape. PERF while a delete runs with the tape playing (LATE 0 expected: 4 bytes a copy).
+  - Done 2026-12-03 on CI's 0.8.1-test (`08a3865`, image 563,688 B; FM-1_4122000801), no crash recorded. Only P3,
+    empty before, was saved to and deleted; P1, P2 and P4 saw the questions only and stayed the same to the byte (the
+    companion's `get` against a backup). The screen reader said each step:
+    - SAVE + A# on the empty P3: `SAVING P3`, `P3 SAVED` (K1).
+    - SAVE + REC held 3.3 s, then a key: nothing said, no take, the working tape the same notes per track (K3).
+    - SAVE + EDIT + F#: `SAVE OVER P1? AGAIN`, a key kept it; SAVE + REC + F#: `DELETE P1? AGAIN`, a key kept it;
+      SAVE + EDIT + A# (P3, the project in hand): saved at once (K2, K3).
+    - Snapshots: SAVE + REC + each white key said `SNAP n EMPTY` but for snapshot 4 (`CLEAR SNAP 4? AGAIN`, kept); the
+      empty snapshot 1 saved, then cleared (`SNAP 1 CLEARED`) and empty again.
+    - P3 deleted with the tape playing: `DELETE P3? AGAIN`, `P3 DELETED`; PERF before and after 58% average, 66% peak,
+      LATE 0; then `P3 EMPTY`.
+    - Not done on the FM-1: a delete through a power cycle (the same `app_file_delete` as the companion's delete,
+      kept through a restart in `tests/projects.txt` and on the FM-1 in P5).
 
 ## Costs
 
