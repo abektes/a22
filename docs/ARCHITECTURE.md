@@ -14,7 +14,8 @@ core/          the whole firmware: portable C99, single-precision float, no libc
   gfx.c          anti-aliased lines, discs, rings, ellipses, filled polygons, glows and beams, a stroke font
   ui.c           what every control does, the name flash, the knob strip, the settings pages
   dice.c         DICE: an algorithm's knobs rolled near its home
-  inst_*.c       one file per engine: its sound and its picture, side by side (inst_wave.c is WAVE and CYCLE)
+  inst_*.c       one file per engine: its sound and its picture, side by side (inst_wave.c is WAVE and CYCLE;
+                 WIND's bores share WIRE's rows)
   plunk_data.c   the recorded drum hits KIT layers in and SKINS is made of (tools/samples/drums.py writes it)
   wave_data.c    WAVE's eight banks (tools/gen_wavetables.py writes it)
   wave_akwf.c    CYCLE's three banks of AKWF single cycles (tools/akwf.py writes it)
@@ -295,7 +296,7 @@ What goes in the pool, from the sources (not from a build), about 286 KB:
 | Framebuffer and the copy of what the panel shows | 115 | `g_fb_w` (gfx.c), `prev_w` (ui.c) |
 | The effect in hand's buffer: DELAY's, SHIFT's, CHORUS's or TANK's line, or PLATE's tank | 64 | `fx_arena` (fx.c) |
 | The tape tricks' buffer | 48 | `tfx_buf` (fx.c) |
-| WIRE's string delay lines (8 voices) | 32 | `ks_buf` (inst_wire.c) |
+| A delay row a voice (WIRE's strings, WIND's bores) | 32 | `wire_rows` (inst_wire.c) |
 | Two RGB565 bands for the panel | 19 | `band` (app.c) |
 | The path mask | 7.5 | `bed` (gfx.c) |
 

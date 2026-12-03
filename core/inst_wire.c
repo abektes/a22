@@ -13,11 +13,13 @@
 #include "internal.h"
 #include "dsp.h"
 
-#define KS_MAX  2048u
+#define KS_MAX  WIRE_ROW
 #define KS_MASK (KS_MAX - 1u)
 
-/* 8 voices x 2048 int16 = 32 KB in .pool (each voice exclusively owns row v->idx -> dual-core safe!) */
-static int16_t ks_buf[NVOICE][KS_MAX] H1_POOL;
+/* 8 voices x 2048 int16 = 32 KB in .pool (each voice exclusively owns row v->idx -> dual-core safe!). WIND's lines
+ * live in the same rows (internal.h, wire_rows): a voice plays one engine at a time, and each clears what it reads. */
+int16_t wire_rows[NVOICE][WIRE_ROW] H1_POOL;
+#define ks_buf wire_rows
 
 typedef struct StrAlgo {
     f32 dec;        /* base feedback decay closeness to 1 (higher = longer ring) */

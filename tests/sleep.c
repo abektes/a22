@@ -1,12 +1,13 @@
 /* 0.6.0's two savings that must not change the sound, held to the bit:
  *   - DELAY, SHIFT, CHORUS and TANK sleep once their line has run out, as PLATE does (core/fx.c, echo_asleep)
- *   - a WIRE note clears or damps only the delay it can read, not its whole row of 2,048 (core/inst_wire.c)
+ *   - a WIRE note clears or damps only the delay it can read, not its whole row of 2,048 (core/inst_wire.c), and a
+ *     WIND note, which reads the same rows, clears only its bores' reach (core/inst_wind.c)
  * The same playing, hashed in sections: `sleep` as the firmware is, `sleep before` with both switched back to how
- * they were (fx_test_no_sleep, wire_test_whole_row). tests/run_tests.sh runs both and compares. The first also checks
+ * they were (fx_test_no_sleep, wire_test_whole_row, wind_test_whole_row). tests/run_tests.sh runs both and compares. The first also checks
  * that each of the four effects did fall asleep, or the comparison would prove nothing.
  *
  * The playing: each effect in turn, bursts of notes, silences of 3 to 10 s (long enough to sleep), knobs and tempo
- * moved while it sleeps, then woken; WIRE on every algorithm with glide, the LFO on pitch at full depth, quick
+ * moved while it sleeps, then woken; WIRE, then WIND, on every algorithm with glide, the LFO on pitch at full depth, quick
  * re-plucks (legato), and a take on the tape played at 0.5X, 2X and 1X with the pitch following. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -83,16 +84,18 @@ static void effects(void)
     st.fx_type = FX_PLATE;
 }
 
-static void wire(void)
+void wind_test_whole_row(int on);
+
+static void rows(const char *engine)
 {
     int a, r, i, t;
     char name[16];
-    for (i = 0; i < NINST && strcmp(h1_instrument_name(h1_instrument()), "WIRE"); i++) {   /* WIRE */
+    for (i = 0; i < NINST && strcmp(h1_instrument_name(h1_instrument()), engine); i++) {
         h1_encoder(H1_ENC_PRESET, 1);
         run(2);
     }
-    if (strcmp(h1_instrument_name(h1_instrument()), "WIRE")) {
-        fprintf(stderr, "FAIL sleep: PRESETS never reached WIRE\n");
+    if (strcmp(h1_instrument_name(h1_instrument()), engine)) {
+        fprintf(stderr, "FAIL sleep: PRESETS never reached %s\n", engine);
         exit(1);
     }
     for (a = 0; a < 8; a++) {
@@ -125,7 +128,7 @@ static void wire(void)
         h1_button(H1_BTN_PLAY, 1); h1_button(H1_BTN_PLAY, 0);
         run(200);
         h1_button(H1_BTN_REC, 1); run(700); h1_button(H1_BTN_REC, 0); run(300);   /* hold REC: the track cleared */
-        snprintf(name, sizeof name, "WIRE %d", a);
+        snprintf(name, sizeof name, "%s %d", engine, a);
         section(name);
         h1_encoder(H1_ENC_ALGO, 1);
         run(20);
@@ -172,11 +175,13 @@ int main(int argc, char **argv)
     flush_denormals();
     fx_test_no_sleep(before);
     wire_test_whole_row(before);
+    wind_test_whole_row(before);
     h1_init(44100);
     h = 1469598103934665603ull;
     run(10);
     effects();
-    wire();
+    rows("WIRE");
+    rows("WIND");
     if (!before)
         for (f = 0; f < 4; f++)
             if (fx_test_slept(FXS[f]) == 0) {

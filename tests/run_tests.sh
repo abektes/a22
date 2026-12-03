@@ -2,7 +2,7 @@
 # a22's tests. First the device app in fm1-base's host simulator (the platform simulated, the same app.c
 # and core as the firmware), with the second core and without. Then the core alone, most of it under the
 # compiler's address and undefined-behaviour checkers:
-#   a22_test   two cores bit-exact on all 112 presets, MONO mono, the tape saved and loaded from odd
+#   a22_test   two cores bit-exact on all 120 presets, MONO mono, the tape saved and loaded from odd
 #              addresses, snapshots, each algorithm's knobs, varispeed, Riff and Shake, a stress run
 #   basics     the limiter on every algorithm, velocity, WAVE's SPREAD, the tape through a power cycle, MIDI out
 #   midiout    MIDI out as a DAW records it: each track on its own channel, a note's off on its on's channel,
@@ -26,6 +26,9 @@
 #              the treatments are shorter, longer and darker than the dry kits
 #   perc       PERC's eight modes heard on every algorithm, its sympathetic strings in SPACE's top, every
 #              note sounds and ends
+#   wind       WIND's models: every algorithm in tune (5 cents) and in their own register across the keyboard, the
+#              velocities and the knobs' ends; a voice changing model plays as a fresh one, a slur keeps the bore,
+#              TONE, BREATH and VIBRATO do what they say
 #   arpmode    the SEQ / ARP page reaches every mode and leaves SHAKE again (issue #1), on the panel and in
 #              the simulator's sliders; SHAKE's two subpages
 #   tracks     each track keeps its engine through EDIT + PRESETS, held keys let go across track and mode
@@ -46,7 +49,7 @@
 #   overload   the audio over its time: two late halves shed a voice, fast and quiet, one at a time
 #   echo       DELAY the same after 25 minutes on as at start
 #   cores      two cores sound the same as one, section by section
-#   sleep      DELAY, SHIFT, CHORUS and TANK asleep, and WIRE's shorter clear, sound the same to the bit as before
+#   sleep      DELAY, SHIFT, CHORUS and TANK asleep, and WIRE's and WIND's shorter clears, sound the same to the bit as before
 #   lines      g_line, g_poly and g_arc against a distance worked out in floats
 # The release workflow runs this after the build; a failure stops it. tests/run_fuzz.sh is the crash hunt;
 # tests/corestat.c (not run here) counts how the voices are shared between the two cores, scenario by scenario.
@@ -129,6 +132,8 @@ $CC -std=c99 $SAN core/*.c tests/dice.c -o build/a22dice -lm
 build/a22dice
 $CC -std=c99 $SAN core/*.c tests/skins.c -o build/a22skins -lm
 build/a22skins
+$CC -std=c99 $SAN core/*.c tests/wind.c -o build/a22wind -lm
+build/a22wind
 $CC -std=c99 $SAN core/*.c tests/perc.c -o build/a22perc -lm
 build/a22perc
 $CC -std=c99 $SAN core/*.c tests/arpmode.c -o build/a22arpmode -lm

@@ -1,6 +1,6 @@
 # A22
 
-Custom firmware for the M-VAVE FM-1 that makes it an FM workstation: fourteen synth and drum engines with eight
+Custom firmware for the M-VAVE FM-1 that makes it an FM workstation: fifteen synth and drum engines with eight
 algorithms and four live knobs each, drawn in colour vector graphics; eight effects; a four-track tape with knob
 automation; four projects; a mixer; Riff and Shake sequencers, an arpeggiator, a step sequencer and eight snapshots.
 
@@ -44,6 +44,7 @@ together. Each algorithm keeps its own knob settings.
 | **CHIP** | 8-bit console voices: pulses, stepped triangle, noise, arpeggios | PULSE, TRI, NOISE, ARP, BASS, LEAD, DRUM, DUET | DUTY, SWEEP, ARP, CRUSH |
 | **CYCLE** | WAVE's player on single cycles of recorded instruments ([AKWF](docs/WAVETABLES.md)): three banks, each smooth and stepped, and STRING and REED blended (SPREAD brings the reed in) | STRING, REED, STR+RD, VOICE, STEP-STR, STEP-RD, STEP-S+R, STEP-VOX | WAVE, SCAN, SPREAD, FILTER |
 | **SKINS** | two recorded drum kits ([Virtuosity Drums and VCSL](docs/SAMPLES.md)), a drum on every note: acoustic, and marching and orchestral, each dry, in a room, tight and vintage | STUDIO, LIVE, TIGHT, VINTAGE, ORCH, HALL, MARCH, SHELLAC | TUNE, DECAY, TONE, ROOM |
+| **WIND** | blown instruments, physically modelled (the Synthesis ToolKit's saxophone, clarinet and flute): the breath and the reed play the note, and a vibrato comes in after it starts. Each keeps to its instrument's range: a note past it plays an octave in | ALTO, TENOR, SOPRANO, CLARI, BASS-CL, OBOE, FLUTE, PAN | BREATH, REED, VIBRATO, TONE |
 
 ## Effects
 
@@ -405,5 +406,8 @@ release was built from, and their notices are in `base/LICENSING.md` and `base/b
 
 CYCLE's wavetables are made from [Adventure Kid Waveforms](https://github.com/KristofferKarlAxelEkstrand/AKWF-FREE) by
 Kristoffer Ekstrand, CC0 1.0 ([docs/WAVETABLES.md](docs/WAVETABLES.md)).
+
+WIND's models are ported from [the Synthesis ToolKit](https://github.com/thestk/stk) (STK) by Perry R. Cook and Gary P.
+Scavone, under STK's MIT-style licence, whose notice is in `core/inst_wind.c`.
 
 M-VAVE and FM-1 are trademarks of their owners. A22 is not affiliated with M-VAVE.
