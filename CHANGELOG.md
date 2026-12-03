@@ -3,6 +3,41 @@
 A22's own history starts here. It is derived from h1 as of its 0.3.0; h1's history is in
 [jakehandy/h1's CHANGELOG](https://github.com/jakehandy/h1/blob/main/CHANGELOG.md).
 
+## 1.0.0
+
+Not released yet. Fixes from a review of 0.9.0; no new features.
+
+**WIND**
+- A voice taken over while it sounds (a stolen one) could read samples the note before it never cleared, for up to
+  about 15 ms on CLARI and BASS-CL. It now keeps its bore only once its note has written the whole row, and starts
+  clean before that. `tests/wind.c` checks takeovers at 13 delays over a row of junk.
+- Fewer jumps to the wrong register at knob and velocity extremes. The breath no longer comes in faster with velocity
+  (it spanned about 3 to 9 ms), and the tuning and the saxes' bands are fitted again (`tools/wind_sax.c` now under
+  eighteen conditions, checked at nine pressures across each band). A new sweep, `tools/wind_sweep.c`: every key from
+  F2 to G6 with BREATH and REED each at 0, home and 100, velocities 1, 64 and 127, and ENV VEL at 0, 60 and 100 (4,131
+  settings an algorithm). CLARI, BASS-CL, OBOE, FLUTE, PAN and SOPRANO now hold their register on all of them (0.9.0:
+  5 to 173 slipped); ALTO slips on 10 and TENOR on 4, all with BREATH at 100 (0.9.0: 84 and 72). On 300 random
+  settings an algorithm, ALTO and SOPRANO slip on 3 each, the rest on none. A sax's band is a single pressure on 5
+  (ALTO), 4 (TENOR) and 1 (SOPRANO) of its semitones.
+- An instrument's bottom note bent or tuned a little flat (TUNE, a glide, the LFO) jumped an octave up; it now folds
+  only half a semitone under the range, as it does over the top. `tests/wind.c` plays the bottom keys bent.
+- The picture's clock wraps every ten seconds, so it keeps moving after days on.
+
+**Projects**
+- SAVE + REC, SAVE let go and pressed again with REC still held: SAVE's hold reset the knobs (KEYS RESET, then the
+  engine, then ALL RESET). It is SAVE + REC again now, and resets nothing.
+- A question (DELETE P2? AGAIN, CLEAR SNAP 3? AGAIN) is dropped by an empty project's or snapshot's key and by a knob
+  turned, as it already was by any other button.
+- A delete is refused while a take goes in (RECORDING), as a save and a load are.
+- A delete zeroes the project's newest copy last, so a power cut part-way leaves it as it was, never as an older copy;
+  and a save given up for a take is not asked again once a delete of that project is waiting.
+- `tests/projpanel.txt` cases 21 to 24 and `tests/projects.txt` case 11; case 19 now pins that the save under way goes
+  in before its delete.
+
+**Docs**
+- The site's hotkeys, FAQ and manual give the project keys as 0.9.0 made them (save to an empty project, SAVE OVER,
+  delete). The STK waveguide patents are checked as lapsed (`docs/SPIKE-wind-engine.md`). Counts at 120 algorithms.
+
 ## 0.9.0
 
 Identity `FM-1_4122000900`. Released 2026-12-03. A fifteenth engine, WIND, and the project keys
@@ -53,7 +88,6 @@ fast install in 22 s, no crash recorded:
   same to the bit as clearing the whole row (`tests/sleep.c`). On this Mac the models are the cheapest engines A22
   has (2.8 to 3.6 ms a second for eight voices, FM-4 KEYS 10.7). A fresh note over a row full of another's samples
   plays the same to the bit as over a cleared one, on every key from F1 to G7 with the pitch bent (`tests/wind.c`).
-  Not run on an FM-1; the image's size comes from CI.
 - `tests/cores.c`: the 112 sections of the fourteen engines before WIND are the same to the bit; WIND adds eight, and
   the five after them follow WIND now (the walk through PRESETS reaches it after SKINS).
 

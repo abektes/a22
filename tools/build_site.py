@@ -178,7 +178,8 @@ HOTKEYS = [("PRESETS", "The engine. With EDIT held: the track in hand, T1 to T4.
            ("EDIT + REC / PLAY", "Cut the track's notes to a clipboard / paste them at the current bar."),
            ("SAVE", "Save the settings now."),
            ("SAVE + white key", "Load that snapshot, or save to it if it is empty. SAVE + EDIT + key saves over it."),
-           ("SAVE + F#, G#, A#, C#", "Load project 1 to 4, the tape stopped. SAVE + EDIT + key saves to it."),
+           ("SAVE + F#, G#, A#, C#", "Load project 1 to 4, the tape stopped, or save to it if it is empty. SAVE + EDIT + key saves to it."),
+           ("SAVE + REC + key", "Delete that project, or empty that snapshot. Each asks first: the same keys again within three seconds."),
            ("hold SAVE", "Reset the algorithm's knobs. Two seconds: the engine. Four: every engine and the GLOBAL and KEYS pages."),
            ("hold REC", "Clear the track in hand. Keep holding and it asks CLEAR ALL?: tap REC to clear the whole tape."),
            ("hold ARP", "CHORDS."), ("hold SEQ", "Swap the tape and the step sequencer."), ("hold GLO", "Metronome: CLICK REC, CLICK ON, CLICK OFF."),
@@ -195,7 +196,7 @@ FAQ = [("Will it brick my FM-1?",
        ("Do my settings survive an update?",
         "Yes, unless a release changes how settings are stored; its notes say so. Your recorded tape and your projects are kept either way."),
        ("Can I keep more than one song?",
-        "Four, as projects: SAVE + EDIT + F#, G#, A# or C# saves the tape and settings to one, and SAVE + the key loads it. Another firmware installed after A22 may write over them, so back them up first with the companion page."),
+        "Four, as projects: SAVE + EDIT + F#, G#, A# or C# saves the tape and settings to one (over another project it asks first), SAVE + the key loads it, and SAVE + REC + the key deletes it. Another firmware installed after A22 may write over them, so back them up first with the companion page."),
        ("Can I record it into my computer?",
         "Yes. Over one USB cable the FM-1 is an audio input (the whole mix at the MASTER volume) and a MIDI port: notes in at their velocity, CC 20 to 23 for the knobs, and each track's notes out on its own channel (T1 on 1 to T4 on 4) with MIDI clock, so a DAW records the tracks apart.")]
 
@@ -700,9 +701,11 @@ def manual():
             SHAKE: every key drops a ball into a spinning cage that plays its note each time it bounces.</p>
           <h3>Projects</h3>
           <p>Four kept beside what plays, each the tape and every setting but TUNE and BRIGHT. SAVE + EDIT + F#, G#, A# or
-            C# (the first black keys from the lowest F) saves to project 1 to 4; SAVE + the key loads it with the tape
-            stopped. Over changed work it asks LOAD P2? AGAIN first: the same keys within three seconds load it. With
-            SAVE held the keys that hold a project light up. Another firmware may write over them: keep them on a
+            C# (the first black keys from the lowest F) saves to project 1 to 4: over the project you're in at once, over
+            another that holds something after SAVE OVER P2? AGAIN (the same keys within three seconds). SAVE + the key
+            saves to an empty project, and loads one that holds something with the tape stopped: over changed work it
+            asks LOAD P2? AGAIN first. SAVE + REC + the key deletes a project after DELETE P2? AGAIN, and with a white
+            key empties that snapshot. With SAVE held the keys that hold a project light up. Another firmware may write over them: keep them on a
             computer with the <a href="companion/">companion page</a> (Chrome or Edge, Back up all).</p>
           <h3>Chords</h3>
           <p>Hold ARP for CHORDS. In MODE PADS the eight white keys from the lowest F play eight chords in the KEYS page's
