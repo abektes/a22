@@ -315,6 +315,7 @@ enum {
     EV_RIFF_REST,             /* add rest to riff sequence */
     EV_SNAP_SAVE,                /* save patch to snapshot 0..7 */
     EV_SNAP_LOAD,                /* load patch from snapshot 0..7 */
+    EV_SNAP_CLEAR,               /* empty snapshot 0..7 (SAVE + REC + its key) */
     EV_MIDI_OFF,                 /* MIDI's all notes off (CC 123): the notes MIDI plays end, the tape plays on */
     EV_PUNCH,                    /* a punch 1-8 starts, 0 ends it; bit 23: the tape's (the hand's wins) */
     EV_LANE,                     /* the key lane: a = the bar 0-31, bits 16-17 the field (0 ROOT, 1 SCALE, 2 DEG,

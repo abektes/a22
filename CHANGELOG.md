@@ -3,6 +3,23 @@
 A22's own history starts here. It is derived from h1 as of its 0.3.0; h1's history is in
 [jakehandy/h1's CHANGELOG](https://github.com/jakehandy/h1/blob/main/CHANGELOG.md).
 
+## 0.8.1
+
+Not released yet. The project keys (docs/PLAN-project-keys.md).
+
+**Projects**
+- **SAVE + the key** on an empty project saves to it, as SAVE + a white key does to an empty snapshot; on a project
+  that holds something it loads, as before. `P2 EMPTY` is gone from that gesture. `tests/projpanel.txt`.
+- Saving over another project asks first: **SAVE + EDIT + the key** on a project that holds something and isn't the
+  one you're in (the last saved to or loaded) says `SAVE OVER P3? AGAIN`, and the same keys within three seconds save.
+  Saving back to the project you're in, or to an empty one, goes straight in. A project a computer writes, or that is
+  deleted, or a tape cleared with CLEAR ALL, leaves you in no project. `tests/projpanel.txt`, `tests/projfiles.py`.
+- Delete on the panel: **SAVE + REC + the key** asks `DELETE P2? AGAIN`, and the same keys within three seconds delete
+  the project (`P2 DELETED`); an empty one says `P2 EMPTY`. A save or load of it still waiting goes, and a computer's
+  write to it is given up (the panel wins, as for a save). The same with a white key empties that snapshot (`CLEAR SNAP
+  3? AGAIN`, then `SNAP 3 CLEARED`). With SAVE held, REC records nothing, clears nothing and asks no CLEAR ALL, and
+  SAVE's hold resets nothing. `tests/projpanel.txt` cases 16 to 20, `tests/projfiles.py`.
+
 ## 0.8.0
 
 Identity `FM-1_4122000800`. Released 2026-12-02. Chord pads and a chord loop for the DAW, four projects kept on the

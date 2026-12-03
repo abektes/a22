@@ -56,12 +56,14 @@ def main():
         link.cmd(f"key {k} 0")
         run(100)
 
-    def panel_save(k):                           # SAVE + EDIT + the project's black key
-        link.cmd(f"buttons {SAVE | EDIT}")
+    def panel_save(k, again=False, after=1200):  # SAVE + EDIT + the project's black key (again: twice, to answer
+        link.cmd(f"buttons {SAVE | EDIT}")       # SAVE OVER P? AGAIN over another project, PLAN-project-keys K2)
         run(60)
         key(k, 60)
+        if again:
+            key(k, 60)
         link.cmd("buttons 0")
-        run(1200)
+        run(after)
 
     run(600)
     tap(REC)
@@ -143,7 +145,7 @@ def main():
     check(all(f["size"] for f in c.files()), "four projects saved")
     expect("data.0xC8000", 0x41)
     c.write(0, p1, stop_after=1024)
-    panel_save(5)
+    panel_save(5, again=True)                    # (P3, written over USB: asked over first)
     expect("toast", "P3_SAVED")
     expect("data.0xC8000", 0x41)
     expect("proj_same", 3)
@@ -154,6 +156,30 @@ def main():
         check(True, "the given-up write, resumed, is refused")
     c.write(0, p1)
     check(c.read(0)[256:] == p1[256:], "and sent again from the start it goes in")
+
+    # a computer writing the project you're in (P3, just saved from the panel): it is no longer what plays, so a panel
+    # save over it asks first (PLAN-project-keys K2)
+    c.write(2, p1)
+    panel_save(5, after=100)
+    expect("toast", "SAVE_OVER_P3?_AGAIN")
+
+    # a delete from the panel (SAVE + REC + the key twice, PLAN-project-keys K3) while a computer's write to that project
+    # is under way: the panel wins, the project is gone, and the write resumed is refused
+    run(3200)
+    c.write(1, p1, stop_after=1024)
+    link.cmd(f"buttons {SAVE | REC}")
+    run(60)
+    key(3, 60)
+    key(3, 60)
+    link.cmd("buttons 0")
+    run(300)
+    expect("proj.2", -1)
+    try:
+        c.write(1, p1)
+        check(False, "the given-up write to the deleted project, resumed, is refused")
+    except C.CompanionError:
+        check(True, "the given-up write to the deleted project, resumed, is refused")
+    check(c.files()[1]["size"] == 0, "and P2 lists as empty")
 
     link.close()
     print(f"projfiles: {fails} failed")
