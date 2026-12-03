@@ -1,14 +1,19 @@
 /* WIND, engine 15: STK's wind models (core/inst_wind.c). Run by tests/run_tests.sh.
  *
- *   in tune        every algorithm, keys F2 to G6 every four semitones (the keyboard at OCT -1 to +1), at its home
+ *   in tune        every algorithm, keys F2 to G6 every four semitones (-DWIND_STEP=1: every one; the keyboard at
+ *                  OCT -1 to +1), at its home
  *                  knobs, velocities 1, 64 and 127, and at velocity 64 with BREATH and REED at each end: it sounds,
- *                  in its own register (not an octave or a twelfth up), within 5 cents. ALTO, TENOR and SOPRANO are
+ *                  in its own register (not an octave or a twelfth up), within 5 cents; and with VIBRATO at 100, alone and with
+ *                  BREATH at each end. ALTO, TENOR and SOPRANO are
  *                  counted and not yet held: the sax plays its own register only just over where it starts to
  *                  sound, which its pressure table (next) is for
  *   a new model    a voice still sounding one model that plays another starts clean: the same to the bit as a
  *                  fresh voice
- *   a slur         a voice still sounding the same model keeps its bore: a new note follows on without the
- *                  silence a fresh voice starts from
+ *   taken over     a voice taken over while it still sounds the same model (a stolen one) keeps its bore: its
+ *                  new note follows on without the silence a fresh voice starts from
+ *   the reach      a fresh note reads only what it cleared: over a row full of another note's samples, every
+ *                  algorithm on keys F1 to G7 (past every range, so folded both ways), the pitch bent 2 semitones
+ *                  either way as it plays, the same to the bit as with the whole row cleared
  *   the knobs      TONE brightens, BREATH makes it breathier (less of it periodic), VIBRATO waits a quarter second
  * (A fresh note clearing only what it can read is held by tests/sleep.c, through the whole engine.) */
 #define _POSIX_C_SOURCE 200809L
@@ -19,6 +24,9 @@
 #include "../tools/wind_pitch.h"
 
 #define WIND 14
+#ifndef WIND_STEP
+#define WIND_STEP 4                              /* (cc -DWIND_STEP=1: every semitone, a slower run) */
+#endif
 static int fails, checks;
 #define CHECK(c, what) do { checks++; if (!(c)) { fails++; printf("FAIL line %d: %s\n", __LINE__, what); } } while (0)
 
@@ -38,7 +46,7 @@ static void home(int a, float k[4])
 static int tune_row(int a, const float k[4], int vel, const char *what)
 {
     int key, bad = 0;
-    for (key = 41; key <= 91; key += 4) {
+    for (key = 41; key <= 91; key += WIND_STEP) {
         double sounding = wind_test_sounding(a, key);    /* (a key past the range plays an octave in) */
         WindHeard h = wind_hear(a, key, sounding, k, vel);
         if (h.reg != WP_OWN || fabs(h.cents) > 5.0) {
@@ -66,10 +74,17 @@ static void in_tune(void)
             n += tune_row(a, e, 64, i == 0 ? "BREATH 0" : i == 1 ? "BREATH 100" : i == 2 ? "REED 0" : "REED 100");
             rows++;
         }
+        for (i = 0; i < 3; i++) {                    /* VIBRATO 100: it moves the breath, inside the bore */
+            memcpy(e, k, sizeof e);
+            e[2] = 1.0f;
+            if (i) e[0] = (float)(i - 1);
+            n += tune_row(a, e, 64, i == 0 ? "VIBRATO 100" : i == 1 ? "VIBRATO 100 BREATH 0" : "VIBRATO 100 BREATH 100");
+            rows++;
+        }
         if (a <= 2) sax += n; else bad += n;
     }
-    printf("wind: %d algorithms x %d settings x 13 keys: %d out of tune or register; the sax (not held yet) %d\n",
-           NALGO, rows / NALGO, bad, sax);
+    printf("wind: %d algorithms x %d settings x %d keys: %d out of tune or register; the sax (not held yet) %d\n",
+           NALGO, rows / NALGO, 50 / WIND_STEP + 1, bad, sax);
     CHECK(bad == 0, "CLARI to PAN in tune and in their register across the keyboard, the velocities and the knobs");
 }
 
@@ -139,7 +154,7 @@ static void models(void)
     hb = play(&fresh, 300, 0);
     CHECK(ha == hb, "a voice that changes model mid-note plays as a fresh one, to the bit");
 
-    /* CLARI held, then a slur to another CLARI note: the bore is already ringing */
+    /* CLARI held, then another CLARI note on the same voice (as a stolen one): the bore is already ringing */
     memset(&vv, 0, sizeof vv);
     vv.r1 = 0.3f; vv.r2 = 0.6f;
     blk(3); note(&vv, 60); play(&vv, 400, 0);
@@ -150,8 +165,48 @@ static void models(void)
     fresh.r1 = 0.3f; fresh.r2 = 0.6f;
     note(&fresh, 62);
     play(&fresh, 8, &first_fresh);
-    printf("wind: a slur's first 6 ms at rms %.3f, a fresh note's at %.3f\n", first_slur, first_fresh);
-    CHECK(first_slur > 4.0 * first_fresh + 0.01, "a slur keeps the bore ringing (a fresh note starts from silence)");
+    printf("wind: a voice taken over: its first 6 ms at rms %.3f, a fresh note's at %.3f\n", first_slur, first_fresh);
+    CHECK(first_slur > 4.0 * first_fresh + 0.01, "a voice taken over keeps its bore ringing (a fresh note starts from silence)");
+}
+
+/* ---- the reach: a fresh note reads only what it cleared ---- */
+static uint32_t over_junk(int a, int key, int whole)
+{
+    float l[CTRL], r[CTRL];
+    uint32_t h = 2166136261u, i;
+    int b, j;
+    for (i = 0; i < WIRE_ROW; i++) wire_rows[2][i] = (int16_t)(((i * 2654435761u) >> 16) | 0x4001u);   /* (junk) */
+    wind_test_whole_row(whole);
+    blk(a);
+    memset(&vv, 0, sizeof vv);
+    vv.idx = 2;
+    vv.r1 = 0.3f; vv.r2 = 0.6f;
+    note(&vv, key);
+    for (b = 0; b < 140; b++) {
+        bk.bend = 2.0f * sin_turns((f32)b * 0.013f + 0.75f);          /* (down 2 first, then up 2: the LFO on pitch) */
+        inst_wind.render(&vv, &bk, l, r, CTRL);
+        vv.age += (f32)CTRL / 44100.0f;
+        for (j = 0; j < CTRL; j++) {
+            uint32_t bits;
+            memcpy(&bits, &l[j], 4);
+            h = (h ^ bits) * 16777619u;
+        }
+    }
+    wind_test_whole_row(0);
+    return h;
+}
+
+static void reach(void)
+{
+    int a, key, bad = 0;
+    for (a = 0; a < NALGO; a++)
+        for (key = 29; key <= 103; key++)
+            if (over_junk(a, key, 0) != over_junk(a, key, 1)) {
+                if (bad < 8) printf("  %s key %d reads past what it cleared\n", h1_algo_name(WIND, a), key);
+                bad++;
+            }
+    printf("wind: %d algorithms x 75 keys over junk, %d read past their clear\n", NALGO, bad);
+    CHECK(bad == 0, "a fresh note reads only what it cleared, on every key, folded both ways, the pitch bent");
 }
 
 /* ---- the knobs ---- */
@@ -193,6 +248,7 @@ int main(void)
     h1_init(44100);
     in_tune();
     models();
+    reach();
     knobs();
     printf("wind: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

@@ -44,7 +44,7 @@ together. Each algorithm keeps its own knob settings.
 | **CHIP** | 8-bit console voices: pulses, stepped triangle, noise, arpeggios | PULSE, TRI, NOISE, ARP, BASS, LEAD, DRUM, DUET | DUTY, SWEEP, ARP, CRUSH |
 | **CYCLE** | WAVE's player on single cycles of recorded instruments ([AKWF](docs/WAVETABLES.md)): three banks, each smooth and stepped, and STRING and REED blended (SPREAD brings the reed in) | STRING, REED, STR+RD, VOICE, STEP-STR, STEP-RD, STEP-S+R, STEP-VOX | WAVE, SCAN, SPREAD, FILTER |
 | **SKINS** | two recorded drum kits ([Virtuosity Drums and VCSL](docs/SAMPLES.md)), a drum on every note: acoustic, and marching and orchestral, each dry, in a room, tight and vintage | STUDIO, LIVE, TIGHT, VINTAGE, ORCH, HALL, MARCH, SHELLAC | TUNE, DECAY, TONE, ROOM |
-| **WIND** | blown instruments, physically modelled (the Synthesis ToolKit's saxophone, clarinet and flute): the breath and the reed play the note, a vibrato comes in after it starts, and a note that follows one still sounding slurs. Each keeps to its instrument's range: a note past it plays an octave in | ALTO, TENOR, SOPRANO, CLARI, BASS-CL, OBOE, FLUTE, PAN | BREATH, REED, VIBRATO, TONE |
+| **WIND** | blown instruments, physically modelled (the Synthesis ToolKit's saxophone, clarinet and flute): the breath and the reed play the note, and a vibrato comes in after it starts. Each keeps to its instrument's range: a note past it plays an octave in | ALTO, TENOR, SOPRANO, CLARI, BASS-CL, OBOE, FLUTE, PAN | BREATH, REED, VIBRATO, TONE |
 
 ## Effects
 

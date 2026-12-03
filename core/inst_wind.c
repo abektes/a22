@@ -12,11 +12,11 @@
  * Memory: no RAM of its own. A voice's delay lines live in WIRE's row for that voice (wire_rows, 2,048 int16 a voice):
  * a voice plays one engine at a time, synth.c zeroes a voice whose engine changes, and a note clears what it can read
  * before it reads it, as WIRE's do. Two-line models split the row into two rings of 1,024; a note too low for its ring
- * plays an octave up. A new note on a voice still sounding the same model slurs: the row and the bore's state are kept.
+ * plays an octave up. A voice taken over while it still sounds the same model (a stolen one) keeps its bore ringing.
  *
  *   K1 (BLUE)   BREATH   blowing pressure, turbulence in the bore, and the air heard
  *   K2 (GREEN)  REED     reed stiffness (SAX, CLARI); FLUTE: a puff of air at the start of a note
- *   K3 (WHITE)  VIBRATO  the delayed vibrato's depth (the breath, and a little the pitch)
+ *   K3 (WHITE)  VIBRATO  the delayed vibrato's depth (on the breath)
  *   K4 (ORANGE) TONE     a low-pass after the bore (opened by the mod envelope)
  *
  * The Synthesis ToolKit in C++ (STK), Copyright (c) 1995-2023 Perry R. Cook and Gary P. Scavone.
@@ -77,8 +77,8 @@ const int16_t wind_cal[NALGO][WCAL_N] = {
     /* CLARI   */ {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 1, 1, 0, -1, -1, 1, 0, 0, 3, 1, 3, 4, 2, -9, -19, -32},
     /* BASS-CL */ {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 1, 1, 0, -1, -2, 1, 0, -1, 4, 1, 3, 4, 2, -9, -19, -33},
     /* OBOE    */ {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 0, 1, 0, -1, -2, 1, 0, 0, 4, 0, 3, 5, 5, 5, 5, 5},
-    /* FLUTE   */ {120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 120, 123, 133, 143, 156, 168, 187, 207, 230, 261, 296, 337, 389, 389, 389, 389, 389},
-    /* PAN     */ {126, 126, 126, 126, 126, 126, 126, 126, 126, 126, 126, 126, 126, 126, 133, 145, 157, 168, 188, 206, 228, 259, 293, 331, 385, 385, 385, 385, 385},
+    /* FLUTE   */ {116, 116, 116, 116, 116, 116, 116, 116, 116, 116, 116, 116, 116, 119, 131, 143, 156, 168, 187, 207, 230, 261, 296, 337, 388, 388, 388, 388, 388},
+    /* PAN     */ {114, 114, 114, 114, 114, 114, 114, 114, 114, 114, 114, 114, 114, 119, 131, 145, 157, 168, 188, 206, 228, 259, 293, 330, 385, 385, 385, 385, 385},
 };
 
 static struct {
@@ -197,7 +197,9 @@ static void wind_clear(int16_t *row, const Voice *v, const Blk *b, const WAlgo *
 {
     f32 low = minf(v->pitch, v->target) + (f32)(a->oct * 12) + b->bend - (v->seq ? 29.0f : 5.0f), d[2];
     uint32_t r0, r1, ring = a->kind == K_CLARI ? WIRE_ROW : WHALF, i;
-    wind_lines(a, algo, maxf(low, (f32)a->lo), b->sr, d);     /* (folded notes play shorter lines than the range's lowest) */
+    /* (the longest lines it can play: at the lowest pitch it reaches, or, as a note over the range folds down an
+     * octave, at the range's top less an octave; never under the range's bottom, which folds up) */
+    wind_lines(a, algo, maxf((f32)a->lo, minf(low, (f32)a->hi - 11.5f)), b->sr, d);
     r0 = (uint32_t)(d[0] * 1.03f) + 8u;
     r1 = (uint32_t)(d[1] * 1.03f) + 8u;
     if (r0 > ring || wind_whole_row) r0 = ring;
@@ -253,7 +255,7 @@ static void wind_render(Voice *v, const Blk *b, f32 *out_l, f32 *out_r, int n)
     f32 bright = sat(W.tone + 0.35f * b->menv_amt * v->menv);
     f32 tone_c = 0.08f + 0.85f * bright * bright;
     f32 chiff = kind == K_FLUTE ? 0.7f * W.reed * exp2fx(-v->age * 40.0f) : 0.0f;   /* (more kicks a low note up) */
-    f32 breath = v->s[5], target, rate, slope = 0.0f, off = 0.7f, blow;
+    f32 breath = v->s[5], target, rate, slope = 0.0f, off = 0.7f, blow, low_soft;
     f32 s0 = v->s[0], dcx = v->s[1], dcy = v->s[2], tone = v->s[6], air_x = v->s[7], air_y = v->s[8];
     f32 vph = v->ph[0];
     uint32_t wp = v->u[1], rng = v->u[0];
@@ -264,7 +266,10 @@ static void wind_render(Voice *v, const Blk *b, f32 *out_l, f32 *out_r, int n)
      * between 0.62 and 0.82 (under it the reed buzzes an octave up, over it C#5 jumps to the twelfth), the sax's just
      * over the pressure it starts to sound at */
     blow = 0.55f * W.breath + 0.45f * (vel - 0.35f) * (1.0f / 0.65f);
-    if (kind == K_FLUTE)    target = 0.92f + 0.45f * blow;
+    low_soft = sat((in_range(a, pitch) - (f32)a->lo) * (1.0f / 9.0f));   /* (a flute's lowest notes: blown gently, */
+    chiff *= low_soft;                                                     /* no puff: they jump to the twelfth) */
+    low_soft = 0.35f + 0.65f * low_soft;
+    if (kind == K_FLUTE)    target = 0.92f + 0.45f * blow * low_soft;
     else if (kind == K_SAX) target = sax_onset(lerpf(a->rlo, a->rhi, W.reed)) * (1.06f + 0.08f * blow);
     else                    target = 0.60f + 0.18f * blow;
     if (!v->gate) target = 0.0f;
@@ -465,7 +470,7 @@ const InstDef inst_wind = {
     {"ALTO", "TENOR", "SOPRANO", "CLARI", "BASS-CL", "OBOE", "FLUTE", "PAN"},
     {
         {45, 50, 40, 60},            /* K1..K4 defaults */
-        0,                           /* algo: ALTO */
+        3,                           /* algo: CLARI (the saxes' pressure table is still to come) */
         {0, 40, 100, 30},            /* Amp ADSR: the breath shapes the note */
         {20, 40, 60, 0},             /* Mod/Filter Env: a little brighter at the start */
         {0, 40, 0, 1},               /* LFO */
