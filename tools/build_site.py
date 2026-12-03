@@ -567,8 +567,8 @@ def front():
       <p>If an install stops halfway, plug in and run it again; it picks up where it stopped. If A22 ever fails to start twice, it comes up in safe mode with USB working, and holding REC while you switch on opens the chip's own update mode, which nothing can overwrite.</p>
       <p>The <a href="manual.html">manual</a> has every engine, control and page.</p>
     </div>
-    <aside class="note"><p>A22 is early: installed and run on one FM-1 so far.</p>
-      <p>Measured there with 0.5.0: 42 frames a second on average over its 112 algorithms with a chord held, and no crash over a 30-minute run with a two-track loop playing.</p></aside>
+    <aside class="note"><p>Every release is installed and run on the author's FM-1 before it goes out, and The Firmware Hub found no problem on a unit with the newer flash chip.</p>
+      <p>Measured with 1.0.0: a four-track house loop played in peaks at 60% of the audio time, with no late audio and no crash. With 0.8.0, 43 frames a second on average over 112 algorithms with a chord held.</p></aside>
   </div>
 </section>
 
