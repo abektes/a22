@@ -11,7 +11,7 @@ screen reader's channel, CC 119's PERF line and the crash history); what needs e
 ## Done so far
 
 Every release from 0.1.0 (2026-11-21) to 0.7.2 (2026-11-27) was installed on the same one FM-1, first as CI's test
-package and then as the released file, and 0.8.0 (2026-12-02) as its test package; each CHANGELOG section says what was
+package and then as the released file, and 0.8.0 (2026-12-02) and 0.9.0 (2026-12-03) as their test packages; each CHANGELOG section says what was
 measured on it. That unit's flash chip is unknown (A22 doesn't report it); its flash suspends an erase (0.7.2's PERF
 read HELD 0). Still open: section 5 (a unit with the other flash chip), section 6, leaving A22 for another custom
 firmware (section 3), and the items that need ears or hands.
@@ -58,7 +58,7 @@ firmware (section 3), and the items that need ears or hands.
       *Remote, in part: PRESETS, ALGORITHM, K1 to K4, the pages, EDIT + ALGORITHM (sequencer mode),
       EDIT + ARP (hold), hold SAVE (two seconds reset CHIP to PULSE) and hold HOME all answered. Toasts
       are not on the screen reader's channel, so the rest needs eyes.*
-- [ ] PRESETS goes through all fourteen engines. Each one draws, animates smoothly and sounds. Note any
+- [ ] PRESETS goes through all fifteen engines. Each one draws, animates smoothly and sounds. Note any
       that stutter. *0.4.0, remote: 88 of its 96 algorithms with an eight-note chord held and PLATE on
       (MONO's eight skipped by the script's route, MONO seen on its own): 20 to 62 frames a second, the
       slowest FM-4 (20 to 24) and STACK CHOIR (20); no crash.*

@@ -11,7 +11,8 @@
  *   pad clamps  a pad record out of range is dropped, the good one beside it kept
  *   spare clamps the chord loop's bytes (MIDI only, CHORDS and BASS tracks, STYLE, HUMAN, SUGGEST) out of range
  *                load in range
- *   new slots   an engine or effect past what a state was saved with (ninst, nfx) comes up as new, the
+ *   new slots   an engine or effect past what a state was saved with (ninst, nfx) comes up as new (WIND in a
+ *               version 5 state from 0.8.0 or earlier), the
  *               ones before it as saved: so adding an engine or effect needs no new version. Also a version 5
  *               state from before SKINS (13 engines, its slot empty) brings SKINS up as new, CYCLE as saved;
  *               and one saved with nine effects (GRAIN, in development builds only) and the ninth in hand
@@ -53,6 +54,20 @@ static int zero(const void *p, size_t n)
     return 1;
 }
 #define SAME(field, off, n) (!memcmp((const uint8_t *)&st + offsetof(H1State, field), v4 + (off), (n)))
+
+/* A version 5 state as this core saves it after loading it: the version 6, and the engines it was saved before (WIND,
+ * engine 15, after 0.8.0) counted and at their own defaults; every other byte as saved */
+static void v5_as_loaded(uint8_t *out)
+{
+    int ninst = v5[offsetof(H1State, ninst)], i;
+    memcpy(out, v5, v5_n);
+    out[offsetof(H1State, version)] = 6;
+    out[offsetof(H1State, ninst)] = NINST;
+    for (i = ninst; i < NINST; i++) {
+        memcpy(out + offsetof(H1State, ip) + (size_t)i * sizeof(InstParams), &st.ip[i], sizeof(InstParams));
+        memcpy(out + offsetof(H1State, knob) + (size_t)i * sizeof st.knob[0], st.knob[i], sizeof st.knob[0]);
+    }
+}
 
 static int engines_new_from(int first)            /* every engine from first on at its own defaults */
 {
@@ -114,9 +129,9 @@ static void version5(void)
     CHECK(st.chord_n == 3 && st.chord_mem[1] == 4 && st.chord_mem[2] == 7, "MEMORY's chord");
     CHECK(st.trk[2].vol == 61 && st.step_vel[NSTEP - 1][NSNOTE - 1] == 99, "a track, and the last step");
     p = (const uint8_t *)h1_state(&n);
-    CHECK(!memcmp(p, v5, offsetof(H1State, version)) &&
-          !memcmp(p + offsetof(H1State, version) + 1, v5 + offsetof(H1State, version) + 1, v5_n - offsetof(H1State, version) - 1),
-          "every byte of it, but the version");
+    CHECK(v5[offsetof(H1State, ninst)] == 14 && engines_new_from(14), "saved with fourteen engines: WIND comes up as new");
+    v5_as_loaded(cur);
+    CHECK(!memcmp(p, cur, v5_n), "every byte of it, but the version and the engines it did not have");
 }
 
 static const ChUser ONE = {1, CH_MEM, 0, 3, {0, 6, 13, 0, 0, 0}}, TWO = {7, 1, 2, 3, {0, 3, 7, 0, 0, 0}};
@@ -276,8 +291,12 @@ static void project(void)
     CHECK(q[offsetof(H1State, glo) + 2] == 61 && q[offsetof(H1State, glo) + 3] == 77, "TUNE and BRIGHT stay the unit's");
     proj_state[offsetof(H1State, glo) + 2] = 61;
     proj_state[offsetof(H1State, glo) + 3] = 77;
-    proj_state[offsetof(H1State, version)] = 6;
-    CHECK(!memcmp(p, proj_state, n), "the rest of its state is taken to the byte");
+    v5_as_loaded(cur);
+    memcpy(proj_state, cur, v5_n);
+    proj_state[offsetof(H1State, glo) + 0] = 150;
+    proj_state[offsetof(H1State, glo) + 2] = 61;
+    proj_state[offsetof(H1State, glo) + 3] = 77;
+    CHECK(!memcmp(p, proj_state, n), "the rest of its state is taken to the byte (WIND, which it did not have, new)");
     CHECK(h1_loop_dirty(), "the loop counts as changed, so the ring saves it");
     memcpy(proj_state, p, n);
     proj_state[0] ^= 0x55;

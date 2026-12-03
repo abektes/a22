@@ -24,8 +24,8 @@ or an engine's page in seconds.
 
 ## Positioning
 
-Lead with the sound engines: fourteen engines (FM-4, ELECTRIC, STACK, ANALOG, SHAPER, WIRE, HAZE, MONO, KIT,
-PERC, WAVE, CHIP, CYCLE, SKINS), eight algorithms each (112 in all), four live knobs each. The four-track tape,
+Lead with the sound engines: fifteen engines (FM-4, ELECTRIC, STACK, ANALOG, SHAPER, WIRE, HAZE, MONO, KIT,
+PERC, WAVE, CHIP, CYCLE, SKINS, WIND), eight algorithms each (120 in all), four live knobs each. The four-track tape,
 effects, mixer, sequencers and USB audio/MIDI support that, and the animated colour pictures show it.
 
 ## Operating Context
@@ -55,11 +55,12 @@ effects, mixer, sequencers and USB audio/MIDI support that, and the animated col
 
 ## Evidence on Hand
 
-- Real 240 × 240 screen captures of all fourteen engines: `docs/img/a22/*.png`; page captures `fx.png`, `mix.png`,
+- Real 240 × 240 screen captures of all fifteen engines: `docs/img/a22/*.png`; page captures `fx.png`, `mix.png`,
   `tape.png`.
 - Measured on an FM-1 with 0.8.0 (2026-12-02): 43 FPS average over the 112 algorithms with an eight-note chord and
   PLATE (audio 50.0% average, 74% at its peak); the chord loop peaks at 64% (the effect asleep) with no late audio.
   With 0.7.2, a dense four-layer loop jam peaked at 75% audio with no late audio.
+  With 0.9.0 (2026-12-03), WIND's eight algorithms with an eight-note chord: audio 35% average, 38% at its peak.
   Each CHANGELOG section lists what its release was measured doing.
 - No testimonials, users counts, press or reviews exist: never invent them.
 

@@ -12,7 +12,7 @@ uint32_t eng_rng = 0x2F6E2B1u;
 const InstDef *const insts[] = {
     &inst_fm4, &inst_electric, &inst_stack, &inst_analog, &inst_shaper,
     &inst_wire, &inst_haze, &inst_mono, &inst_kit, &inst_perc, &inst_wave, &inst_chip,
-    &inst_cycle, &inst_skins
+    &inst_cycle, &inst_skins, &inst_wind
 };
 typedef char a22_insts_all[sizeof insts / sizeof insts[0] == NINST ? 1 : -1];
 
@@ -32,6 +32,7 @@ static const f32 algo_gain[][NALGO] = {
     /* 11 CHIP     */ {0.50f, 0.53f, 0.39f, 0.55f, 0.50f, 0.52f, 1.10f, 0.58f},
     /* 12 CYCLE    */ {0.484f, 0.467f, 0.476f, 0.480f, 0.477f, 0.461f, 0.469f, 0.473f},   /* (the blends: STRING's and REED's mean) */
     /* 13 SKINS    */ {1.040f, 0.875f, 1.308f, 0.854f, 0.927f, 0.788f, 1.166f, 0.797f},
+    /* 14 WIND     */ {0.588f, 0.557f, 0.568f, 0.292f, 0.282f, 0.249f, 0.192f, 0.195f},   /* (a held chord at -19.5 dBFS) */
 };
 typedef char a22_gain_rows[sizeof algo_gain / sizeof algo_gain[0] == NINST ? 1 : -1];
 
@@ -2489,6 +2490,13 @@ static void handle(uint32_t e)
     case EV_SNAP_LOAD:
         snap_load(a & 7);
         break;
+    case EV_SNAP_CLEAR: {
+        uint8_t *q = (uint8_t *)&st.snap[a & 7];
+        uint32_t k;
+        for (k = 0; k < (uint32_t)sizeof st.snap[0]; k++) q[k] = 0;
+        saved_n++;                               /* (what the state saves changed: saved as a setting is) */
+        break;
+    }
     case EV_REC:
         if (st.seq[0] == SEQ_STEP) {
             step_write = !step_write;

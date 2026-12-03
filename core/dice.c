@@ -42,6 +42,8 @@ static const DiceKnob DICE[][4] = {
     {{30, 0, 100}, {20, 0, 100}, {16, 0, 100}, {14, 40, 100}},
     /* SKINS     TUNE, DECAY, TONE, ROOM (TUNE as KIT's; ROOM at 0 stays off) */
     {{6, 0, 100}, {16, 10, 100}, {14, 20, 100}, {16, 0, 90}},
+    /* WIND      BREATH, REED, VIBRATO, TONE (TONE with a floor, so a roll cannot shut the sound) */
+    {{18, 0, 100}, {14, 0, 100}, {18, 0, 100}, {14, 25, 100}},
 };
 typedef char dice_rows[sizeof DICE / sizeof DICE[0] == NINST ? 1 : -1];
 

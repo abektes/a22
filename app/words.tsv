@@ -24,6 +24,9 @@ STEP-RD	step reed
 STR+RD	string and reed
 STEP-S+R	step string and reed
 STEP-VOX	step voice
+CLARI	clarinet
+BASS-CL	bass clarinet
+PAN	pan flute
 ORCH	orchestra
 HARMON	harmonic
 DIGI	digital

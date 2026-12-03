@@ -3,6 +3,60 @@
 A22's own history starts here. It is derived from h1 as of its 0.3.0; h1's history is in
 [jakehandy/h1's CHANGELOG](https://github.com/jakehandy/h1/blob/main/CHANGELOG.md).
 
+## 0.9.0
+
+Identity `FM-1_4122000900`. Released 2026-12-03. A fifteenth engine, WIND, and the project keys
+(docs/PLAN-project-keys.md). Run on one FM-1 (CI's test package of the same code), installed over 0.8.1-test with the
+fast install in 22 s, no crash recorded:
+- the image is 571,984 B of the 581,564 B slot; SRAM keeps 8,792 B free (600 B past the 8 KB spare);
+- eight-note chords on WIND's eight algorithms (the effect asleep, MIX 0): 35% of the audio time on average, peak 38%,
+  55 to 61 frames a second;
+- the four projects unchanged to the byte over the install; the owner played WIND and the project keys (save, load,
+  delete) by hand.
+
+**Projects**
+- **SAVE + the key** on an empty project saves to it, as SAVE + a white key does to an empty snapshot; on a project
+  that holds something it loads, as before. `P2 EMPTY` is gone from that gesture. `tests/projpanel.txt`.
+- Saving over another project asks first: **SAVE + EDIT + the key** on a project that holds something and isn't the
+  one you're in (the last saved to or loaded) says `SAVE OVER P3? AGAIN`, and the same keys within three seconds save.
+  Saving back to the project you're in, or to an empty one, goes straight in. A project a computer writes, or that is
+  deleted, or a tape cleared with CLEAR ALL, leaves you in no project. `tests/projpanel.txt`, `tests/projfiles.py`.
+- Delete on the panel: **SAVE + REC + the key** asks `DELETE P2? AGAIN`, and the same keys within three seconds delete
+  the project (`P2 DELETED`); an empty one says `P2 EMPTY`. A save or load of it still waiting goes, and a computer's
+  write to it is given up (the panel wins, as for a save). The same with a white key empties that snapshot (`CLEAR SNAP
+  3? AGAIN`, then `SNAP 3 CLEARED`). With SAVE held, REC records nothing, clears nothing and asks no CLEAR ALL, and
+  SAVE's hold resets nothing. `tests/projpanel.txt` cases 16 to 20, `tests/projfiles.py`.
+
+**WIND, engine 15: blown instruments, physically modelled**
+- The Synthesis ToolKit's saxophone, clarinet and flute (Perry R. Cook and Gary P. Scavone, MIT-style), ported to the
+  core's C with their maths unchanged: the breath blows a reed (or a jet, the flute) at the end of a bore, and the bore
+  plays the note. ALTO, TENOR, SOPRANO, CLARI, BASS-CL, OBOE, FLUTE and PAN; BREATH, REED, VIBRATO and TONE. Poly:
+  each note its own bore (a voice taken over while it sounds, a stolen one, keeps its bore ringing). The vibrato comes
+  in a quarter second after a note starts: the saxes' on the pitch (the player's jaw), the others' on the breath.
+  [docs/SPIKE-wind-engine.md](docs/SPIKE-wind-engine.md) is how it was chosen and measured.
+- STK's models go out of tune (the sax a sample flat, the flute up to 30 cents) and jump to another register outside
+  narrow settings. WIND carries a tuning table for each algorithm (`tools/wind_tune.c` fits it), keeps the breath and
+  the reed where each model plays the note itself (a flute's lowest notes blown gently), and plays a note past an
+  instrument's range an octave in: ALTO D♭3 to E♭5, TENOR F2 to D5, SOPRANO E3 to F#5 (this sax model only overblows
+  above; at the default octave ALTO's top four keys and SOPRANO's top one sound an octave down), CLARI and BASS-CL the
+  whole keyboard, OBOE B♭3 to C7, FLUTE and PAN B3 to C7. A sax plays its own
+  register only in a narrow band of pressure just over where it starts to sound, and the band moves from semitone to
+  semitone: each sax carries a table of it (`tools/wind_sax.c` fits it under fourteen playing conditions, knob
+  corners and bent pitch among them), and BREATH and the velocity move within it (at four semitones it is a single
+  pressure). REED moves a sax's reed only a little (0.45 to 0.55 of STK's stiffness: beyond, it leaves the band).
+  Every algorithm is within 5 cents and in its own register on every key from F2 to G6, at velocities 1 to 127, at
+  each knob's ends, with VIBRATO at 100 and bent a third of a semitone either way (`tests/wind.c`: every fourth key in
+  the suite, every key with `-DWIND_STEP=1`). Off what was fitted, 300 random knob and velocity settings a sax: CLARI
+  to PAN all hold; the saxes slip an octave on 4 (ALTO), 5 (TENOR) and 9 (SOPRANO) of 300.
+- A glide or the LFO on pitch that crosses the end of an instrument's range jumps the note an octave there.
+- No RAM of its own: a voice's bores live in WIRE's row for that voice, and a note clears only what it can read, the
+  same to the bit as clearing the whole row (`tests/sleep.c`). On this Mac the models are the cheapest engines A22
+  has (2.8 to 3.6 ms a second for eight voices, FM-4 KEYS 10.7). A fresh note over a row full of another's samples
+  plays the same to the bit as over a cleared one, on every key from F1 to G7 with the pitch bent (`tests/wind.c`).
+  Not run on an FM-1; the image's size comes from CI.
+- `tests/cores.c`: the 112 sections of the fourteen engines before WIND are the same to the bit; WIND adds eight, and
+  the five after them follow WIND now (the walk through PRESETS reaches it after SKINS).
+
 ## 0.8.0
 
 Identity `FM-1_4122000800`. Released 2026-12-02. Chord pads and a chord loop for the DAW, four projects kept on the
