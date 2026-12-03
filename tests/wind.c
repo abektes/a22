@@ -94,6 +94,52 @@ static void in_tune(void)
     CHECK(bad == 0, "every algorithm in tune and in its register across the keyboard, the velocities and the knobs");
 }
 
+/* each range's bottom note bent a little flat (TUNE: -0.02; a glide or the LFO: -0.33): it stays, not an octave up */
+static void bottoms(void)
+{
+    int a, bad = 0;
+    for (a = 0; a < NALGO; a++) {
+        float k[4];
+        int lo, hi, i;
+        static const float BEND[2] = {-0.02f, -0.33f};
+        home(a, k);
+        wind_test_range(a, &lo, &hi);
+        for (i = 0; i < 2; i++) {
+            WindHeard h = wind_hear_bent(a, lo - 12 * wind_test_octave(a), lo + BEND[i], k, 64, BEND[i]);
+            if (h.reg != WP_OWN || fabs(h.cents) > 5.0) {
+                printf("  %s bottom (MIDI %d) bent %+.2f: %s %+.1f\n", h1_algo_name(WIND, a), lo, BEND[i], WP_NAME[h.reg], h.cents);
+                bad++;
+            }
+        }
+    }
+    CHECK(bad == 0, "each range's bottom note bent a little flat stays in its register");
+}
+
+/* the knobs' ends at the velocity's ends, with ENV VEL (the velocity's reach) at 0 and 100: the six algorithms that
+ * hold there on every key (tools/wind_sweep.c); ALTO and TENOR slip on a few at BREATH 100 (CHANGELOG 1.0.0) */
+static void extremes(void)
+{
+    int a, bad = 0, rows = 0;
+    for (a = 2; a < NALGO; a++) {
+        float k[4], e[4];
+        int i, v, s;
+        home(a, k);
+        for (s = 0; s < 2; s++)
+            for (v = 0; v < 2; v++)
+                for (i = 0; i < 4; i++) {
+                    memcpy(e, k, sizeof e);
+                    e[i >> 1] = (float)(i & 1);
+                    wp_vel_sens = (float)s;
+                    bad += tune_row(a, e, v ? 127 : 1, s ? (i < 2 ? "ENV VEL 100, BREATH end" : "ENV VEL 100, REED end")
+                                                         : (i < 2 ? "ENV VEL 0, BREATH end" : "ENV VEL 0, REED end"));
+                    rows++;
+                }
+    }
+    wp_vel_sens = 0.6f;
+    printf("wind: SOPRANO to PAN x %d settings at the velocity's ends: %d out of tune or register\n", rows / 6, bad);
+    CHECK(bad == 0, "SOPRANO to PAN hold their register with the knobs and the velocity at their ends");
+}
+
 /* ---- a voice's notes, straight through the engine's calls ---- */
 static Voice vv;
 static Blk bk;
@@ -293,6 +339,8 @@ int main(void)
 {
     h1_init(44100);
     in_tune();
+    bottoms();
+    extremes();
     models();
     reach();
     reach_taken_over();

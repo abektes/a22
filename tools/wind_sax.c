@@ -1,7 +1,7 @@
 /* The saxes' bands (core/inst_wind.c, SAX_BAND): a sax plays the note itself only in a narrow band of pressure just
  * over the pressure where it starts to sound, and the band moves from semitone to semitone. For each sax algorithm and
  * each semitone of its range, this plays the note at pressures 1.00 to 1.30 times its onset, under eighteen conditions
- * (its home knobs; BREATH, REED and VIBRATO at their ends; velocity 1 and 127, which set how fast the breath comes in;
+ * (its home knobs; BREATH, REED and VIBRATO at their ends; velocity 1 and 127;
  * the four corners of BREATH and REED, with VIBRATO at home and at 100; the pitch bent a third of a semitone either way, as TUNE,
  * a glide or the LFO bend it), and keeps the longest run of pressures where all of them play the note itself within
  * 5 cents. It prints the table, the
