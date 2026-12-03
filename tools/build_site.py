@@ -6,7 +6,7 @@ screen captures, the FM-1's own Barlow lettering (site/fonts) and the browser si
 
 .github/workflows/pages.yml runs it and publishes OUT to GitHub Pages (https://abektes.github.io/a22/). The
 simulator is web/ with dist/a22.rfm1 beside it, as the repository lays them out (it loads ../dist/a22.rfm1).
-The look is a synth's voice-ROM catalogue: fourteen banks (A to N, one an engine) of eight voices.
+The look is a synth's voice-ROM catalogue: fifteen banks (A to O, one an engine) of eight voices.
 """
 import html
 import os
@@ -35,7 +35,7 @@ COFFEE = "https://buymeacoffee.com/abektes"
 SOUNDTRACK = "https://abektes.github.io/a22-soundtrack/"
 HUB = "https://thefirmwarehub.com"
 SIM = "sim/"
-BANKS = "ABCDEFGHIJKLMN"
+BANKS = "ABCDEFGHIJKLMNO"
 
 
 # name, ink, picture, what it is, [(knob, what it does) x4], [(algorithm, what it is) x8]
@@ -134,6 +134,13 @@ ENGINES = [
       ("VINTAGE", "the set darker, driven"), ("ORCH", "a marching and orchestral kit, dry"),
       ("HALL", "the orchestral kit in a hall"), ("MARCH", "the orchestral kit gated, harder"),
       ("SHELLAC", "the orchestral kit off an old record")]),
+    ("WIND", (72, 214, 196), "wind", "Blown instruments, physically modelled (the Synthesis ToolKit's saxophone, clarinet "
+     "and flute). Each keeps to its instrument's range: a note past it plays an octave in.",
+     [("BREATH", "how hard it is blown, and the air heard"), ("REED", "the reed's stiffness; the flute's puff at the start"),
+      ("VIBRATO", "the vibrato that comes in after a note starts"), ("TONE", "dark to bright")],
+     [("ALTO", "alto sax"), ("TENOR", "tenor sax, an octave down"), ("SOPRANO", "soprano sax, brighter"),
+      ("CLARI", "clarinet"), ("BASS-CL", "bass clarinet, an octave down"), ("OBOE", "a thin double reed, an octave up"),
+      ("FLUTE", "flute, an octave up"), ("PAN", "pan pipes, breathy")]),
 ]
 
 EFFECTS = [("PLATE", "plate reverb", "MIX, DECAY, DAMP, MOD"), ("DELAY", "tape ping-pong", "MIX, TIME, FEEDBK, TAPE"),
@@ -246,7 +253,8 @@ img { display: block; image-rendering: pixelated; }
 /* the cover: bank tabs down the edge, the title, the open bank */
 .cover { display: grid; grid-template-columns: 92px minmax(0, 1fr); min-height: clamp(660px, calc(100svh - 74px), 940px); }
 .tabs { display: flex; flex-direction: column; padding: 0; margin: 0; position: sticky; top: 0; align-self: start;
-  height: calc(100svh - 74px); min-height: 540px; max-height: 940px; }
+  height: calc(100svh - 74px); min-height: 540px; max-height: 940px;
+  overflow-y: auto; scrollbar-width: none; }   /* (on a short window the tabs scroll in their rail) */
 .tab { flex: 1 1 0; min-height: 44px; display: flex; flex-direction: column; justify-content: center;
   align-items: flex-start; gap: 0; border: 0; border-bottom: 1px solid rgb(20 23 28 / .18);
   background: var(--ink-c); color: var(--ink); font: inherit; text-align: left; cursor: pointer;
@@ -497,14 +505,14 @@ def front():
         </div>
       </div>""")
     spec = "".join(f"<tr><th scope=\"row\">{esc(k)}</th><td>{esc(v)}</td></tr>" for k, v in [
-        ("Sound", "Fourteen engines, eight algorithms each, four live knobs. Eight effects and a master EQ with drive."),
+        ("Sound", "Fifteen engines, eight algorithms each, four live knobs. Eight effects and a master EQ with drive."),
         ("Making music", "A four-track tape with knob automation, a step sequencer, Riff and Shake, an arpeggiator, "
                          "chord memory, eight snapshots and four projects."),
         ("Pictures", "Every engine draws its own animated colour picture on the FM-1's screen, moving with the sound."),
         ("Connect", "USB audio and MIDI over one cable, MIDI in on the TRS jack, USB host for a keyboard."),
         ("Runs on", "The M-VAVE FM-1, with either flash chip. Not the SMK-37.")])
     return head("A22 · firmware for the M-VAVE FM-1",
-                "A22 is free, open-source firmware for the M-VAVE FM-1: fourteen sound engines, 112 algorithms, "
+                "A22 is free, open-source firmware for the M-VAVE FM-1: fifteen sound engines, 120 algorithms, "
                 "a four-track tape, eight effects, USB audio and MIDI.") + masthead("home") + f"""<main id="main">
 <section class="cover" aria-label="A22">
   <div class="tabs" role="tablist" aria-label="Banks, one an engine" aria-orientation="vertical">{"".join(tabs)}</div>
@@ -512,7 +520,7 @@ def front():
     <div class="title">
       <div>
         <h1>A22</h1>
-        <p class="lede">Firmware for the M-VAVE FM-1. Fourteen banks of sound, 112 voices.</p>
+        <p class="lede">Firmware for the M-VAVE FM-1. Fifteen banks of sound, 120 voices.</p>
       </div>
       <div class="side">
         <div class="actions">

@@ -35,7 +35,8 @@ Decided 2026-12-02: the owner took all four as recommended.
 3. **Snapshots too.** **Recommended:** the same gesture empties a snapshot (SAVE + REC + a white key, `CLEAR SNAP 3?
    AGAIN`), so the two banks work alike. The overwrite question (step 1) stays projects-only: a snapshot is small and
    quick to set again.
-4. **The release.** **Recommended:** 0.8.1, on its own, with the FM-1 checked as for 0.8.0.
+4. **The release.** **Recommended:** 0.8.1, on its own, with the FM-1 checked as for 0.8.0. **Owner, 2026-12-03:**
+   released with WIND as 0.9.0 instead, the FM-1 checked on CI's 0.9.0-test first.
 
 ## Steps
 

@@ -23,11 +23,11 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 OUT = os.path.join(ROOT, "docs", "img", "a22", "hub-card.webp")
 FONTS = os.path.join(ROOT, "site", "fonts")
 SIZE = 1024
-SHOTS = [["0", "2", "13"], ["12", "9", "tape"]]   # engines by number (FM-4 0 ... SKINS 13), or the tape's page
+SHOTS = [["0", "2", "13"], ["12", "9", "tape"]]   # engines by number (FM-4 0 ... WIND 14), or the tape's page
 XS, YS = [64, 392, 720], [56, 728]
 TAG = "FM WORKSTATION FOR THE FM-1"
 NAME_CAP, NAME_GAP, LINE_STEP = 160, 34, 44   # the name's cap height, the room under it, the tag line to the next
-LINE = "FOURTEEN ENGINES  ·  EIGHT EFFECTS  ·  FOUR-TRACK TAPE"
+LINE = "FIFTEEN ENGINES  ·  EIGHT EFFECTS  ·  FOUR-TRACK TAPE"
 
 
 def colour():

@@ -55,7 +55,7 @@ effects, mixer, sequencers and USB audio/MIDI support that, and the animated col
 
 ## Evidence on Hand
 
-- Real 240 × 240 screen captures of all fourteen engines: `docs/img/a22/*.png`; page captures `fx.png`, `mix.png`,
+- Real 240 × 240 screen captures of all fifteen engines: `docs/img/a22/*.png`; page captures `fx.png`, `mix.png`,
   `tape.png`.
 - Measured on an FM-1 with 0.8.0 (2026-12-02): 43 FPS average over the 112 algorithms with an eight-note chord and
   PLATE (audio 50.0% average, 74% at its peak); the chord loop peaks at 64% (the effect asleep) with no late audio.

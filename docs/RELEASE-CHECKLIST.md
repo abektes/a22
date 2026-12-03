@@ -58,7 +58,7 @@ firmware (section 3), and the items that need ears or hands.
       *Remote, in part: PRESETS, ALGORITHM, K1 to K4, the pages, EDIT + ALGORITHM (sequencer mode),
       EDIT + ARP (hold), hold SAVE (two seconds reset CHIP to PULSE) and hold HOME all answered. Toasts
       are not on the screen reader's channel, so the rest needs eyes.*
-- [ ] PRESETS goes through all fourteen engines. Each one draws, animates smoothly and sounds. Note any
+- [ ] PRESETS goes through all fifteen engines. Each one draws, animates smoothly and sounds. Note any
       that stutter. *0.4.0, remote: 88 of its 96 algorithms with an eight-note chord held and PLATE on
       (MONO's eight skipped by the script's route, MONO seen on its own): 20 to 62 frames a second, the
       slowest FM-4 (20 to 24) and STACK CHOIR (20); no crash.*
