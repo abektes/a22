@@ -888,7 +888,7 @@ int app_file_commit(uint32_t i, uint32_t size, uint32_t crc)
         return -1;
     proj.of[i] = (int8_t)fw.slot;                /* (the slot it was in before is free now) */
     proj.seq++;
-    h1_proj_done(3, (int)i, 1);
+    h1_proj_done(H1_PROJ_USB, (int)i, 1);
     return 0;
 }
 
@@ -900,10 +900,15 @@ int app_file_delete(uint32_t i)
     if (i >= (uint32_t)PROJ_N)
         return -1;
     for (s = 0; s < PROJ_SLOTS; s++)             /* every copy: an older one in a slot not yet erased would come back
-                                                  * at the next start */
-        if (s != proj_file_slot() && proj_read(s, &p, &seq) && p == i
+                                                  * at the next start. The newest last: cut off part-way, the project
+                                                  * then still reads as it was, never as an older copy */
+        if (s != proj_file_slot() && s != proj.of[i] && proj_read(s, &p, &seq) && p == i
             && ring_write(proj_off(s), zero, sizeof zero) != 0)   /* (bits to 0 in place: the record no longer reads) */
             return -1;
+    s = proj.of[i];
+    if (s >= 0 && s != proj_file_slot() && proj_read(s, &p, &seq) && p == i
+        && ring_write(proj_off(s), zero, sizeof zero) != 0)
+        return -1;
     proj.of[i] = -1;
     return 0;
 }
@@ -933,7 +938,8 @@ static void proj_write(void)
     uint32_t off = proj_off(proj.to), body = PAGES(proj.slen) + proj.llen, n = 0, k, p, seq;
     const uint8_t *src;
     if (h1_loop_gen() != proj.gen) {             /* a take moved the loop under it: the save again, from the start */
-        proj.wantm |= 1u << proj.doing;
+        if (!(proj.delm >> proj.doing & 1u))     /* (unless a delete of it was asked meanwhile) */
+            proj.wantm |= 1u << proj.doing;
         proj.to = -1;                            /* (the slot is free and not erased: erased before it is used) */
         return;
     }
@@ -955,7 +961,7 @@ static void proj_write(void)
         if (ring_write(off + RING_BODY + proj.at, wpage, n) != 0) {
             proj.fails++;                        /* (given up: the slot is free and erased before it is used) */
             proj.to = -1;
-            h1_proj_done(1, proj.doing, 0);
+            h1_proj_done(H1_PROJ_SAVE, proj.doing, 0);
             return;
         }
         proj.at = proj.at < PAGES(proj.slen) ? PAGES(proj.at + n) : proj.at + n;
@@ -973,10 +979,10 @@ static void proj_write(void)
         proj.of[proj.doing] = (int8_t)proj.to;   /* (the slot it was in before is free now) */
         proj.seq++;
         proj.saves++;
-        h1_proj_done(1, proj.doing, 1);
+        h1_proj_done(H1_PROJ_SAVE, proj.doing, 1);
     } else {
         proj.fails++;
-        h1_proj_done(1, proj.doing, 0);
+        h1_proj_done(H1_PROJ_SAVE, proj.doing, 0);
     }
     proj.to = -1;
 }
@@ -998,7 +1004,7 @@ static void proj_load_step(void)
     if (s < 0 || h1_loop_taking() || !proj_read(s, &q, &seq) || q != (uint32_t)p) {
         proj.load_rc = s < 0 ? -1 : -2;
         proj.load = -1;
-        h1_proj_done(2, p, 0);
+        h1_proj_done(H1_PROJ_LOAD, p, 0);
         return;
     }
     if (proj.load_wait++ == 0)
@@ -1012,7 +1018,7 @@ static void proj_load_step(void)
     plat_unlock(f);
     if (proj.load_rc == 0)
         proj.loads++;
-    h1_proj_done(2, p, proj.load_rc == 0);
+    h1_proj_done(H1_PROJ_LOAD, p, proj.load_rc == 0);
     proj.load = -1;
 }
 
@@ -1021,12 +1027,12 @@ static void proj_panel(void)
 {
     uint32_t have = 0;
     int p, k = h1_proj_take(&p);
-    if (k == 1)
+    if (k == H1_PROJ_SAVE)
         proj.wantm |= 1u << p;                   /* (queued: a save asked while another waits is kept too) */
-    else if (k == 2) {
+    else if (k == H1_PROJ_LOAD) {
         proj.load = p;                           /* (a newer load in place of one still waiting for the silence) */
         proj.load_wait = 0;
-    } else if (k == 3) {                         /* a delete: the later ask, so a save or load of it waiting goes */
+    } else if (k == H1_PROJ_DELETE) {            /* a delete: the later ask, so a save or load of it waiting goes */
         proj.wantm &= ~(1u << p);
         if (proj.load == p)
             proj.load = -1;
@@ -1048,7 +1054,7 @@ static int proj_step(void)
         proj_write();
         return 1;
     }
-    if (proj.delm && ring.to < 0) {              /* a delete from the panel, after a save under way: every copy's magic
+    if (proj.delm && ring.to < 0 && !h1_loop_taking()) {              /* a delete from the panel, after a save under way: every copy's magic
                                                   * zeroed (app_file_delete), 4 bytes a slot. A computer's write to it
                                                   * is given up first, as for a save: the panel wins */
         for (s = 0; !(proj.delm >> s & 1u); s++)
@@ -1056,7 +1062,7 @@ static int proj_step(void)
         proj.delm &= ~(1u << s);
         if (fw.on && fw.i == (uint32_t)s)
             proj_file_drop();
-        h1_proj_done(4, s, app_file_delete((uint32_t)s) == 0);
+        h1_proj_done(H1_PROJ_DELETE, s, app_file_delete((uint32_t)s) == 0);
         return 1;
     }
     if (proj.wantm && ring.to < 0 && !h1_loop_taking()) {
@@ -1070,7 +1076,7 @@ static int proj_step(void)
                                                   * the write is given up (its next frame is refused, and the
                                                   * computer sends it again), and the slot is free next frame */
                 if (proj_file_slot() < 0) {
-                    h1_proj_done(1, proj_next(), 0);
+                    h1_proj_done(H1_PROJ_SAVE, proj_next(), 0);
                     proj.wantm &= ~(1u << proj_next());
                 }
                 proj_file_drop();
