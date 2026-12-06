@@ -16,11 +16,12 @@
  * a change.
  *
  *   cc -std=c11 -O2 -ffp-contract=off -w $(find core -name '*.c' ! -name synth.c) tests/corestat.c -o build/corestat -lm
- *   build/corestat
+ *   build/corestat [prefix]
  *
  * (It includes core/synth.c itself, to see which voices sounded.) */
 #define _POSIX_C_SOURCE 200809L                  /* clock_gettime and popen under -std=c11 on glibc */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include "../core/synth.c"
@@ -110,7 +111,11 @@ static void take(const int *k, int n)
     go(30);
 }
 
-enum { FM4 = 0, ELECTRIC = 1, STACK = 2, SHAPER = 4, KIT = 8 , HAZE = 6 };
+enum {
+    FM4 = 0, ELECTRIC = 1, STACK = 2, ANALOG = 3, SHAPER = 4,
+    WIRE = 5, HAZE = 6, MONO = 7, KIT = 8, PERC = 9,
+    WAVE = 10, CHIP = 11, CYCLE = 12, SKINS = 13, WIND = 14,
+};
 static const int k2a[2] = {7, 11}, k2b[2] = {14, 18}, k4[4] = {2, 9, 16, 21}, k8[8] = {0, 3, 7, 10, 14, 17, 21, 24};
 
 static void sc_haze8(void) { engine(HAZE, 2); keys(k8, 8, 1); }
@@ -172,6 +177,37 @@ static void sc_reddit4(void)                     /* the same, and three keys hel
     track(1); go(30); engine(STACK, 1); keys(k4, 3, 1);
 }
 
+/* two 4-note chords alternating as eighth steps over the bar, so a decaying engine's modes stay freshly struck */
+static void take_strikes(void)
+{
+    static const int c[2][4] = {{0, 7, 14, 21}, {3, 10, 17, 24}};
+    int i;
+    rec();
+    go(30);
+    for (i = 0; i < 8; i++) { keys(c[i & 1], 4, 1); go(120); keys(c[i & 1], 4, 0); go(104); }
+    go(60);
+    rec();
+    go(30);
+}
+
+/* the rest of the fifteen engines: held chords where notes sustain, takes on the tape where hits die away,
+ * and MONO across four tracks */
+static void sc_analog8(void) { engine(ANALOG, 2); keys(k8, 8, 1); }
+static void sc_wire8(void)   { engine(WIRE, 7);   keys(k8, 8, 1); }
+static void sc_mono4(void)
+{
+    engine(MONO, 3); take(k2a, 1);
+    track(1); go(30); engine(MONO, 4); take(k2b, 1);
+    track(1); go(30); engine(MONO, 1); take(k4, 1);
+    track(1); go(30); engine(MONO, 7); keys(k8, 1, 1);
+}
+static void sc_perc8(void)   { engine(PERC, 5);   take_strikes(); }
+static void sc_wave8(void)   { engine(WAVE, 5);   keys(k8, 8, 1); }
+static void sc_chip8(void)   { engine(CHIP, 7);   keys(k8, 8, 1); }
+static void sc_cycle8(void)  { engine(CYCLE, 6);  keys(k8, 8, 1); }
+static void sc_skins(void)   { engine(SKINS, 5);  take_beat(); }
+static void sc_wind8(void)   { engine(WIND, 6);   keys(k8, 8, 1); }
+
 typedef struct { const char *name; void (*setup)(void); } Sc;
 static const Sc scs[] = {
     {"haze8      8 HAZE keys", sc_haze8},
@@ -183,6 +219,15 @@ static const Sc scs[] = {
     {"onetrack=  T1 FM-4 x2 (tape) + FM-4 x4 other algo", sc_onetrack_same},
     {"reddit3    T1 SHAPER CZ-SAW x2, T2 ELECTRIC FELT x2, T3 KIT WORLD beat (tape)", sc_reddit3},
     {"reddit4    the same + T4 STACK x3 live", sc_reddit4},
+    {"analog8    8 ANALOG SUPER keys", sc_analog8},
+    {"wire8      8 WIRE BOWED keys", sc_wire8},
+    {"mono4      T1..T3 MONO x1 (tape) + T4 MONO live", sc_mono4},
+    {"perc8      PERC GAMELAN chords (tape)", sc_perc8},
+    {"wave8      8 WAVE SYNC keys", sc_wave8},
+    {"chip8      8 CHIP DUET keys", sc_chip8},
+    {"cycle8     8 CYCLE STEP-S+R keys", sc_cycle8},
+    {"skins      SKINS HALL beat (tape)", sc_skins},
+    {"wind8      8 WIND FLUTE keys", sc_wind8},
 };
 #define NSC (int)(sizeof scs / sizeof scs[0])
 #define MEASURE 6000                             /* blocks, about 4.4 s */
@@ -240,13 +285,13 @@ static void scenario(const Sc *s, int two, uint64_t *h_out)
 }
 
 /* each scenario and core count in a process of its own (the core keeps some state through h1_init):
- * no argument runs them all through popen, "corestat S N" runs scenario S on N cores */
+ * no argument runs them all through popen, one filters by name prefix, "corestat S N" runs scenario S on N cores */
 int main(int argc, char **argv)
 {
-    int s, two;
+    int s, two, ran = 0, bad = 0;
     if (argc == 3) {
         uint64_t h;
-        s = argv[1][0] - '0';
+        s = atoi(argv[1]);
         two = argv[2][0] == '2';
         if (s < 0 || s >= NSC) return 1;
         scenario(&scs[s], two, &h);
@@ -255,6 +300,8 @@ int main(int argc, char **argv)
     }
     for (s = 0; s < NSC; s++) {
         char hs[2][64], cmd[1024], line[256];
+        if (argc == 2 && strncmp(scs[s].name, argv[1], strlen(argv[1])) != 0) continue;
+        ran++;
         printf("%s\n", scs[s].name);
         fflush(stdout);
         for (two = 0; two < 2; two++) {
@@ -268,7 +315,8 @@ int main(int argc, char **argv)
             }
             if (f) pclose(f);
         }
+        if (!hs[0][0] || strcmp(hs[0], hs[1]) != 0) bad = 1;
         printf("  hash %s %s\n", hs[0], strcmp(hs[0], hs[1]) ? "TWO CORES DIFFER" : "(one core = two)");
     }
-    return 0;
+    return ran ? bad : 1;
 }
