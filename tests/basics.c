@@ -282,6 +282,38 @@ static int near(const f32 *a, const f32 *b)    /* (within rounding: left + (righ
     return 1;
 }
 
+/* Check that the active pip-toast's gold frame sits cleanly on screen at a fixed width, centered, and encloses
+ * both the white label (rows 114..127) and all want_pips dots (row 135) with clear black side margins */
+static int toast_box_ok(int want_pips, int *out_w)
+{
+    const uint8_t *fb = h1_framebuffer();
+    int xl = 120, xr = 120, x, y, runs = 0, orange = 0, white = 0, in_run = 0;
+    while (xl > 0 && fb[130 * FB_W + xl] == 0) xl--;
+    while (xr < FB_W - 1 && fb[130 * FB_W + xr] == 0) xr++;
+    if (out_w) *out_w = xr - xl + 1;
+    if (xl < 2 || xr > FB_W - 3 || abs((xl + xr) - (FB_W - 1)) > 2) return 0;
+    if ((fb[130 * FB_W + xl] >> 5) != GC_GOLD || (fb[130 * FB_W + xr] >> 5) != GC_GOLD) return 0;
+    if ((fb[135 * FB_W + xl] >> 5) != GC_GOLD || (fb[135 * FB_W + xr] >> 5) != GC_GOLD) return 0;
+    for (x = xl + 1; x < xr; x++) {
+        uint8_t px = fb[135 * FB_W + x];
+        if (px) {
+            if (!in_run) { runs++; in_run = 1; }
+            if ((px >> 5) == GC_ORANGE) orange = 1;
+        } else in_run = 0;
+    }
+    if (runs != want_pips || !orange) return 0;
+    for (y = 132; y <= 138; y++)
+        for (x = 2; x <= 4; x++)
+            if (xl + x >= xr || fb[y * FB_W + xl + x] != 0 || fb[y * FB_W + xr - x] != 0) return 0;
+    for (y = 114; y <= 127; y++) {
+        for (x = 2; x <= 4; x++)
+            if (xl + x >= xr || fb[y * FB_W + xl + x] != 0 || fb[y * FB_W + xr - x] != 0) return 0;
+        for (x = xl + 5; x <= xr - 5; x++)
+            if (fb[y * FB_W + x] && (fb[y * FB_W + x] >> 5) == GC_WHITE) white = 1;
+    }
+    return white;
+}
+
 int main(void)
 {
     static uint8_t blob[sizeof(H1State)], lblob[H1_LOOP_MAX];
@@ -554,6 +586,44 @@ int main(void)
         h1_button(H1_BTN_SAVE, 1); go(2500); h1_button(H1_BTN_SAVE, 0); go(100);   /* the engine reset */
         CHECK(st.ip[st.inst].algo == insts[st.inst]->def.algo && st.trk[st.track].algo == (st.ip[st.inst].algo & 7),
               "SAVE held: the engine reset, and the track plays its reset algorithm");
+    }
+
+    /* Preset and FX toast box: fixed width encloses the longest preset/FX word (g_text_w <= 96 px) and all pips
+     * without resizing from preset to preset */
+    {
+        int bad = 0, total = 0, f, w0 = 0, bw = 0;
+        h1_init(44100);
+        go(1500);                                /* past the boot engine-name flash */
+        for (i = 0; i < NINST; i++) {
+            h1_control_set(H1_ENC_PRESET, i);
+            go(900);                             /* past draw_name (0.72 s) */
+            for (a = 0; a < NALGOS(i); a++) {
+                f32 tw = g_text_w(insts[i]->algo[a], 13.0f);
+                h1_control_set(H1_ENC_ALGO, (a + 1) % NALGOS(i));
+                h1_control_set(H1_ENC_ALGO, a);
+                h1_frame(ms += 17);
+                if (tw > 96.0f || !toast_box_ok(NALGOS(i), &bw) || (w0 && bw != w0)) {
+                    printf("  preset box %s %s failed (tw=%.1f, bw=%d)\n", insts[i]->name, insts[i]->algo[a], (double)tw, bw);
+                    bad++;
+                }
+                if (!w0) w0 = bw;
+                total++;
+            }
+        }
+        tap(H1_BTN_FX);
+        for (f = 0; f < NFX; f++) {
+            f32 tw = g_text_w(FX_NAMES[f], 13.0f);
+            h1_control_set(H1_ENC_ALGO, (f + 1) % NFX);
+            h1_control_set(H1_ENC_ALGO, f);
+            h1_frame(ms += 17);
+            if (tw > 96.0f || !toast_box_ok(NFX, &bw) || bw != w0) {
+                printf("  fx box %s failed (tw=%.1f, bw=%d)\n", FX_NAMES[f], (double)tw, bw);
+                bad++;
+            }
+            total++;
+        }
+        CHECK(bad == 0 && total == NINST * NALGO + NFX,
+              "fixed toast box encloses every preset and FX name and all pips with clear side padding");
     }
 
     printf("basics: %d checks, %d failed\n", checks, fails);
