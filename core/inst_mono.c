@@ -15,7 +15,7 @@
 static struct {
     int algo;
     f32 bite, cut, glide, subdrv;
-    f32 reso, drive, pwm;
+    f32 reso, drive, comp, pwm, gk, zap_d;
 } V;
 static f32 v_pwm_ph, volt_t_was;
 
@@ -32,7 +32,10 @@ static void mono_block(const Blk *b)
     V.subdrv = b->k[3];
     V.reso   = (V.algo == 0 ? 1.55f : 0.40f) + V.subdrv * (V.algo == 0 ? 2.15f : 2.95f);
     V.drive  = 1.0f + 3.2f * V.subdrv * V.subdrv;
+    V.comp   = 1.0f / (1.0f + 0.42f * (V.drive - 1.0f));
     V.pwm    = 0.14f * tsin(v_pwm_ph);
+    V.gk     = V.glide > 0.01f ? onepole_k(0.005f * exp2fx(V.glide * 6.5f), b->sr / (f32)CTRL) : 1.0f;
+    V.zap_d  = 1.0f - onepole_k(V.algo == 3 ? 0.022f : (V.algo == 7 ? 0.11f : 0.038f), b->sr / (f32)CTRL);
 }
 
 static void mono_note(Voice *v, const Blk *b)
@@ -56,14 +59,14 @@ static void mono_render(Voice *v, const Blk *b, f32 *out_l, f32 *out_r, int n)
     int algo = V.algo, i;
     f32 vel = lerpf(1.0f, 0.35f + 0.85f * v->vel_f, b->vel_sens);
     f32 menv = lerpf(1.0f, 0.20f + 1.30f * v->menv, b->menv_amt);
-    f32 gk = V.glide > 0.01f ? onepole_k(0.005f * exp2fx(V.glide * 6.5f), b->sr / (f32)n) : 1.0f;
+    f32 gk = V.gk;
     f32 pitch, f, d0, d1, d2, dm, dsub, fc;
     f32 p0 = v->ph[0], p1 = v->ph[1], p2 = v->ph[2], pm = v->ph[3], psub = v->ph[4];
     f32 fb0 = v->s[14], fb1 = v->s[15];
     f32 zap = v->s[13];
     f32 fm_amt = (0.06f + 1.65f * V.bite * V.bite) * vel * menv;
     f32 sub_g = (algo == 5 ? 0.92f : 0.25f) + 0.65f * V.subdrv;
-    f32 comp = 1.0f / (1.0f + 0.42f * (V.drive - 1.0f));
+    f32 comp = V.comp;
     Ladder fl;
 
     /* Smooth mono portamento glide controlled directly by K3 GLIDE */
@@ -92,128 +95,144 @@ static void mono_render(Voice *v, const Blk *b, f32 *out_l, f32 *out_r, int n)
                       + (pitch - 48.0f) * (1.0f / 32.0f));
     ladder_set(&fl, clampf(fc, 38.0f, 16500.0f), minf(3.75f, V.reso), b->isr);
 
-    for (i = 0; i < n; i++) {
-        f32 xl = 0.0f, xr = 0.0f;
-        f32 sub = tsin(psub) * sub_g;
+    {
+        f32 bite = V.bite, drv = V.drive;
+        f32 pw = clampf((algo == 2 ? 0.45f - 0.34f * bite : 0.5f - 0.38f * bite) + V.pwm, 0.08f, 0.92f);
+        f32 zap_idx = 0.28f + fm_amt * (0.4f + 0.8f * zap);
+        f32 fbk4 = 0.12f + 0.38f * bite;
+        f32 slave_d = (algo == 6) ? minf(d0 * (1.2f + 5.2f * bite * (0.35f + 0.85f * v->menv)), 0.44f) : 0.0f;
+        f32 d0h = d0 * 0.5f, d1h = d1 * 0.5f, dmh = dm * 0.5f;
+        f32 sl[4] = {v->s[0], v->s[1], v->s[2], v->s[3]};
+        f32 sr[4] = {v->s[4], v->s[5], v->s[6], v->s[7]};
 
-        switch (algo) {
-        case 0: /* ACID: 303 saw/square morph + snarling FM edge */
-        {
-            f32 mod = tsin(pm) * fm_amt * 0.35f;
-            f32 sw = saw_bl(p0, d0);
-            f32 sq = pulse_bl(p0, d0, 0.48f);
-            f32 fm_s = tsin(p0 + mod);
-            f32 s = lerpf(sw, sq, V.bite * 0.55f) * 0.72f + fm_s * 0.36f + sub * 0.40f;
-            xl = s;
-            xr = s * 0.96f + 0.08f * saw_bl(p1, d1);
-            break;
-        }
-        case 1: /* REESE: massive wide stereo beating saws + tight centered sub */
-        {
-            f32 mod = tsin(pm) * fm_amt * 0.28f;
-            f32 s1 = saw_bl(p1, d1) + 0.35f * tsin(p1 + mod);
-            f32 s2 = saw_bl(p2, d2) + 0.35f * tsin(p2 - mod);
-            xl = 0.60f * s1 + 0.25f * s2 + sub * 0.55f;
-            xr = 0.60f * s2 + 0.25f * s1 + sub * 0.55f;
-            break;
-        }
-        case 2: /* SH-LEAD: warm SH-101 saw + PWM + sub + expressive FM bite */
-        {
-            f32 pw = clampf(0.45f - 0.34f * V.bite + V.pwm, 0.08f, 0.92f);
-            f32 s0 = saw_bl(p0, d0);
-            f32 sq = pulse_bl(p1, d1, pw);
-            f32 fm = tsin(p0 + tsin(pm) * fm_amt * 0.5f);
-            xl = 0.45f * s0 + 0.38f * sq + 0.28f * fm + sub * 0.45f;
-            xr = 0.40f * s0 + 0.42f * sq + 0.28f * fm + sub * 0.45f;
-            break;
-        }
-        case 3: /* ZAP-BASS: 2x oversampled FM club/donk punch bass */
-        {
-            f32 s_acc = 0.0f;
-            int os;
-            for (os = 0; os < 2; os++) {
-                f32 m = tsin(pm + 0.22f * V.bite * 0.5f * (fb0 + fb1));
-                fb1 = fb0; fb0 = m;
-                s_acc += 0.5f * tsin(p0 + m * (0.28f + fm_amt * (0.4f + 0.8f * zap)));
-                p0 += d0 * 0.5f; if (p0 >= 1.0f) p0 -= 1.0f;
-                pm += dm * 0.5f; if (pm >= 1.0f) pm -= 1.0f;
-            }
-            xl = s_acc * 0.85f + sub * 0.55f;
-            xr = s_acc * 0.85f + sub * 0.55f;
-            goto after_step;
-        }
-        case 4: /* GROWL: 2x oversampled high-feedback FM bass growl */
-        {
-            f32 sl_a = 0.0f, sr_a = 0.0f;
-            f32 fbk = 0.12f + 0.38f * V.bite;
-            int os;
-            for (os = 0; os < 2; os++) {
-                f32 m = tsin(pm + fbk * 0.5f * (fb0 + fb1));
-                fb1 = fb0; fb0 = m;
-                sl_a += 0.5f * tsin(p0 + m * (0.35f + fm_amt));
-                sr_a += 0.5f * tsin(p1 + m * (0.35f + fm_amt * 0.94f));
-                p0 += d0 * 0.5f; if (p0 >= 1.0f) p0 -= 1.0f;
-                p1 += d1 * 0.5f; if (p1 >= 1.0f) p1 -= 1.0f;
-                pm += dm * 0.5f; if (pm >= 1.0f) pm -= 1.0f;
-            }
-            xl = sl_a * 0.72f + sub * 0.58f;
-            xr = sr_a * 0.72f + sub * 0.58f;
-            goto after_step;
-        }
-        case 5: /* SUB-808: pure booming warm analog/FM sub-bass */
-        {
-            f32 m = tsin(pm) * fm_amt * 0.25f;
-            f32 s = tsin(p0 + m) * 0.85f + 0.22f * tri_wave(p0) + sub * 0.42f;
-            xl = s;
-            xr = s;
-            break;
-        }
-        case 6: /* LASER: hard-sync + exponential FM sci-fi lead */
-        {
-            f32 slave_d = minf(d0 * (1.2f + 5.2f * V.bite * (0.35f + 0.85f * v->menv)), 0.44f);
-            p1 += slave_d; if (p1 >= 1.0f) p1 -= 1.0f;
-            if (p0 + d0 >= 1.0f) p1 = 0.0f;
+        for (i = 0; i < n; i++) {
+            f32 xl = 0.0f, xr = 0.0f;
+            f32 sub = tsin(psub) * sub_g;
+
+            switch (algo) {
+            case 0: /* ACID: 303 saw/square morph + snarling FM edge */
             {
-                f32 sy = saw_bl(p1, slave_d);
-                f32 fm = tsin(p0 + tsin(pm) * fm_amt * 0.75f);
-                xl = 0.58f * sy + 0.45f * fm + sub * 0.28f;
-                xr = 0.52f * sy + 0.50f * fm + sub * 0.28f;
+                f32 mod = tsin(pm) * fm_amt * 0.35f;
+                f32 sw = saw_bl(p0, d0);
+                f32 sq = pulse_bl(p0, d0, 0.48f);
+                f32 fm_s = tsin(p0 + mod);
+                f32 s = lerpf(sw, sq, bite * 0.55f) * 0.72f + fm_s * 0.36f + sub * 0.40f;
+                xl = s;
+                xr = s * 0.96f + 0.08f * saw_bl(p1, d1);
+                break;
             }
-            p0 += d0; if (p0 >= 1.0f) p0 -= 1.0f;
-            pm += dm; if (pm >= 1.0f) pm -= 1.0f;
-            goto after_step;
-        }
-        default: /* HOOVER: thick detuned PWM + sub-square rave mono monster */
-        {
-            f32 pw = clampf(0.5f - 0.38f * V.bite + V.pwm, 0.08f, 0.92f);
-            f32 o0 = pulse_bl(p0, d0, pw);
-            f32 o1 = saw_bl(p1, d1);
-            f32 o2 = saw_bl(p2, d2);
-            f32 sq_sub = pulse_bl(psub, dsub, 0.5f) * sub_g;
-            f32 o3 = tsin(pm) * 0.40f;
-            xl = 0.42f * o0 + 0.44f * o1 + 0.22f * o2 + o3 * 0.22f + sq_sub * 0.46f;
-            xr = 0.42f * o0 + 0.22f * o1 + 0.44f * o2 + o3 * 0.22f + sq_sub * 0.46f;
-            break;
-        }
-        }
+            case 1: /* REESE: massive wide stereo beating saws + tight centered sub */
+            {
+                f32 mod = tsin(pm) * fm_amt * 0.28f;
+                f32 s1 = saw_bl(p1, d1) + 0.35f * tsin(p1 + mod);
+                f32 s2 = saw_bl(p2, d2) + 0.35f * tsin(p2 - mod);
+                xl = 0.60f * s1 + 0.25f * s2 + sub * 0.55f;
+                xr = 0.60f * s2 + 0.25f * s1 + sub * 0.55f;
+                break;
+            }
+            case 2: /* SH-LEAD: warm SH-101 saw + PWM + sub + expressive FM bite */
+            {
+                f32 s0 = saw_bl(p0, d0);
+                f32 sq = pulse_bl(p1, d1, pw);
+                f32 fm = tsin(p0 + tsin(pm) * fm_amt * 0.5f);
+                xl = 0.45f * s0 + 0.38f * sq + 0.28f * fm + sub * 0.45f;
+                xr = 0.40f * s0 + 0.42f * sq + 0.28f * fm + sub * 0.45f;
+                break;
+            }
+            case 3: /* ZAP-BASS: 2x oversampled FM club/donk punch bass */
+            {
+                f32 s_acc = 0.0f;
+                int os;
+#if defined(H1_DEVICE) && defined(__clang__)
+#pragma clang loop unroll(disable)
+#endif
+                for (os = 0; os < 2; os++) {
+                    f32 m = tsin(pm + 0.22f * bite * 0.5f * (fb0 + fb1));
+                    fb1 = fb0; fb0 = m;
+                    s_acc += 0.5f * tsin(p0 + m * zap_idx);
+                    p0 += d0h; if (p0 >= 1.0f) p0 -= 1.0f;
+                    pm += dmh; if (pm >= 1.0f) pm -= 1.0f;
+                }
+                xl = s_acc * 0.85f + sub * 0.55f;
+                xr = xl;
+                goto after_step;
+            }
+            case 4: /* GROWL: 2x oversampled high-feedback FM bass growl */
+            {
+                f32 sl_a = 0.0f, sr_a = 0.0f;
+                int os;
+#if defined(H1_DEVICE) && defined(__clang__)
+#pragma clang loop unroll(disable)
+#endif
+                for (os = 0; os < 2; os++) {
+                    f32 m = tsin(pm + fbk4 * 0.5f * (fb0 + fb1));
+                    fb1 = fb0; fb0 = m;
+                    sl_a += 0.5f * tsin(p0 + m * (0.35f + fm_amt));
+                    sr_a += 0.5f * tsin(p1 + m * (0.35f + fm_amt * 0.94f));
+                    p0 += d0h; if (p0 >= 1.0f) p0 -= 1.0f;
+                    p1 += d1h; if (p1 >= 1.0f) p1 -= 1.0f;
+                    pm += dmh; if (pm >= 1.0f) pm -= 1.0f;
+                }
+                xl = sl_a * 0.72f + sub * 0.58f;
+                xr = sr_a * 0.72f + sub * 0.58f;
+                goto after_step;
+            }
+            case 5: /* SUB-808: pure booming warm analog/FM sub-bass */
+            {
+                f32 m = tsin(pm) * fm_amt * 0.25f;
+                f32 s = tsin(p0 + m) * 0.85f + 0.22f * tri_wave(p0) + sub * 0.42f;
+                xl = s;
+                xr = s;
+                break;
+            }
+            case 6: /* LASER: hard-sync + exponential FM sci-fi lead */
+            {
+                p1 += slave_d; if (p1 >= 1.0f) p1 -= 1.0f;
+                if (p0 + d0 >= 1.0f) p1 = 0.0f;
+                {
+                    f32 sy = saw_bl(p1, slave_d);
+                    f32 fm = tsin(p0 + tsin(pm) * fm_amt * 0.75f);
+                    xl = 0.58f * sy + 0.45f * fm + sub * 0.28f;
+                    xr = 0.52f * sy + 0.50f * fm + sub * 0.28f;
+                }
+                p0 += d0; if (p0 >= 1.0f) p0 -= 1.0f;
+                pm += dm; if (pm >= 1.0f) pm -= 1.0f;
+                goto after_step;
+            }
+            default: /* HOOVER: thick detuned PWM + sub-square rave mono monster */
+            {
+                f32 o0 = pulse_bl(p0, d0, pw);
+                f32 o1 = saw_bl(p1, d1);
+                f32 o2 = saw_bl(p2, d2);
+                f32 sq_sub = pulse_bl(psub, dsub, 0.5f) * sub_g;
+                f32 o3 = tsin(pm) * 0.40f;
+                xl = 0.42f * o0 + 0.44f * o1 + 0.22f * o2 + o3 * 0.22f + sq_sub * 0.46f;
+                xr = 0.42f * o0 + 0.22f * o1 + 0.44f * o2 + o3 * 0.22f + sq_sub * 0.46f;
+                break;
+            }
+            }
 
-        p0 += d0; if (p0 >= 1.0f) p0 -= 1.0f;
-        p1 += d1; if (p1 >= 1.0f) p1 -= 1.0f;
-        p2 += d2; if (p2 >= 1.0f) p2 -= 1.0f;
-        pm += dm; if (pm >= 1.0f) pm -= 1.0f;
+            p0 += d0; if (p0 >= 1.0f) p0 -= 1.0f;
+            p1 += d1; if (p1 >= 1.0f) p1 -= 1.0f;
+            p2 += d2; if (p2 >= 1.0f) p2 -= 1.0f;
+            pm += dm; if (pm >= 1.0f) pm -= 1.0f;
 
 after_step:
-        psub += dsub; if (psub >= 1.0f) psub -= 1.0f;
+            psub += dsub; if (psub >= 1.0f) psub -= 1.0f;
 
-        /* Asymmetric warm analog drive -> 24 dB/oct saturated Ladder Filter */
-        xl = tape_sat(xl * V.drive) * comp;
-        xr = tape_sat(xr * V.drive) * comp;
-        out_l[i] = ladder_tick(&fl, &v->s[0], xl);
-        out_r[i] = ladder_tick(&fl, &v->s[4], xr);
+            /* Asymmetric warm analog drive -> 24 dB/oct saturated Ladder Filter */
+            xl = tape_sat(xl * drv) * comp;
+            xr = tape_sat(xr * drv) * comp;
+            out_l[i] = ladder_tick(&fl, sl, xl);
+            out_r[i] = ladder_tick(&fl, sr, xr);
+        }
+
+        v->s[0] = sl[0]; v->s[1] = sl[1]; v->s[2] = sl[2]; v->s[3] = sl[3];
+        v->s[4] = sr[0]; v->s[5] = sr[1]; v->s[6] = sr[2]; v->s[7] = sr[3];
     }
 
     v->ph[0] = p0; v->ph[1] = p1; v->ph[2] = p2; v->ph[3] = pm; v->ph[4] = psub;
-    v->s[13] *= 1.0f - onepole_k(algo == 3 ? 0.022f : (algo == 7 ? 0.11f : 0.038f), b->sr / (f32)n);
+    v->s[13] *= V.zap_d;
     v->s[14] = fb0; v->s[15] = fb1;
 }
 

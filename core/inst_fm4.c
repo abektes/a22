@@ -37,7 +37,7 @@ static const FmAlgo FA[NALGO] = {
 static struct {
     int algo;
     f32 r2, r3, r4;
-    f32 depth, fb, det, cut, q;
+    f32 depth, fb, det, cut, q, punch_d;
 } F;
 
 static void fm4_block(const Blk *b)
@@ -57,6 +57,7 @@ static void fm4_block(const Blk *b)
     F.det = a->det * (0.4f + 1.8f * b->k[2]);
     F.cut = 220.0f * exp2fx(b->k[3] * 6.4f);   /* 220 Hz .. 18.6 kHz */
     F.q = 0.72f + 1.4f * (1.0f - b->k[3]) * b->k[1];
+    F.punch_d = 1.0f - onepole_k(0.025f, b->sr / (f32)CTRL);
 }
 
 static void fm4_note(Voice *v, const Blk *b)
@@ -88,6 +89,10 @@ static inline __attribute__((always_inline)) void fm4_loop(FmRun *R, const int t
 {
     f32 p1 = R->p1, p1r = R->p1r, p2 = R->p2, p3 = R->p3, p4 = R->p4;
     f32 fb0 = R->fb0, fb1 = R->fb1, idx = R->idx, didx = R->didx, amp = R->amp, damp = R->damp;
+    f32 fbh = fb * 0.5f;
+    f32 c2_4 = 0.24f + 0.44f * menv_v;
+    f32 c4_m = 0.45f + 0.45f * matt;
+    f32 pm_env = 0.25f + 0.75f * menv_v;
     f32 sa[2], sb[2];
     int i;
     sa[0] = R->sa[0]; sa[1] = R->sa[1]; sb[0] = R->sb[0]; sb[1] = R->sb[1];
@@ -95,64 +100,84 @@ static inline __attribute__((always_inline)) void fm4_loop(FmRun *R, const int t
         f32 sl = 0.0f, sr = 0.0f;
         int os;
         /* 2x oversampled 4-op FM core */
+#if defined(H1_DEVICE) && defined(__clang__)
+#pragma clang loop unroll(disable)
+#endif
         for (os = 0; os < 2; os++) {
-            f32 o4 = tsin(p4 + fb * 0.5f * (fb0 + fb1));
+            f32 o4 = tsin(p4 + fbh * (fb0 + fb1));
             f32 o3, o2, ol, or_;
             fb1 = fb0;
             fb0 = o4;
 
             switch (topo) {
-            case 0: /* KEYS: dual 2+2 parallel pairs with stereo carrier detune */
-                o3 = tsin(p3 + o4 * idx * 0.45f * menv_v);
-                o2 = tsin(p2 + o4 * idx * 0.12f);
-                ol = 0.68f * tsin(p1 + o2 * idx) + 0.32f * o3;
-                or_ = 0.68f * tsin(p1r + o2 * idx * 0.96f) + 0.32f * tsin(p3 + 0.08f + o4 * idx * 0.45f * menv_v);
+            case 0: /* KEYS: dual 2+2 parallel pairs with stereo carrier detune */ {
+                f32 m4 = o4 * idx, m4e = m4 * 0.45f * menv_v, m2;
+                o3 = tsin(p3 + m4e);
+                o2 = tsin(p2 + m4 * 0.12f);
+                m2 = o2 * idx;
+                ol = 0.68f * tsin(p1 + m2) + 0.32f * o3;
+                or_ = 0.68f * tsin(p1r + m2 * 0.96f) + 0.32f * tsin(p3 + 0.08f + m4e);
                 break;
-            case 1: /* BASS: 4-stack 4->3->2->1 + warm sub fundamental */
+            }
+            case 1: /* BASS: 4-stack 4->3->2->1 + warm sub fundamental */ {
+                f32 m2;
                 o3 = tsin(p3 + o4 * idx * 0.65f);
                 o2 = tsin(p2 + o3 * idx * 0.85f);
-                ol = 0.78f * tsin(p1 + o2 * idx) + 0.25f * tsin(p1);
-                or_ = 0.78f * tsin(p1r + o2 * idx * 0.98f) + 0.25f * tsin(p1r);
+                m2 = o2 * idx;
+                ol = 0.78f * tsin(p1 + m2) + 0.25f * tsin(p1);
+                or_ = 0.78f * tsin(p1r + m2 * 0.98f) + 0.25f * tsin(p1r);
                 break;
-            case 2: /* BELL: Y-branch (4+3)->2->1 with faster decay on upper chime Op4 */
+            }
+            case 2: /* BELL: Y-branch (4+3)->2->1 with faster decay on upper chime Op4 */ {
+                f32 m2;
                 o3 = tsin(p3);
-                o2 = tsin(p2 + (o4 * (0.24f + 0.44f * menv_v) + o3 * 0.54f) * idx);
-                ol = tsin(p1 + o2 * idx * 0.85f);
-                or_ = tsin(p1r + o2 * idx * 0.85f + 0.15f * o3 * idx);
+                o2 = tsin(p2 + (o4 * c2_4 + o3 * 0.54f) * idx);
+                m2 = o2 * idx * 0.85f;
+                ol = tsin(p1 + m2);
+                or_ = tsin(p1r + m2 + 0.15f * o3 * idx);
                 break;
-            case 3: /* PAD: 4 -> 3 stereo detuned carriers */
-                o3 = tsin(p3 + o4 * idx * 0.75f);
-                o2 = tsin(p2 + o4 * idx * 0.55f);
-                ol = 0.45f * tsin(p1 + o4 * idx) + 0.38f * o2 + 0.25f * o3;
-                or_ = 0.45f * tsin(p1r + o4 * idx * 0.92f) + 0.25f * o2 + 0.38f * o3;
+            }
+            case 3: /* PAD: 4 -> 3 stereo detuned carriers */ {
+                f32 m4 = o4 * idx;
+                o3 = tsin(p3 + m4 * 0.75f);
+                o2 = tsin(p2 + m4 * 0.55f);
+                ol = 0.45f * tsin(p1 + m4) + 0.38f * o2 + 0.25f * o3;
+                or_ = 0.45f * tsin(p1r + m4 * 0.92f) + 0.25f * o2 + 0.38f * o3;
                 break;
-            case 4: /* BRASS: parallel rich horn pairs with swell bloom */
-                o3 = tsin(p3 + o4 * idx * (0.45f + 0.45f * matt));
-                o2 = tsin(p2 + o4 * idx * 0.42f);
+            }
+            case 4: /* BRASS: parallel rich horn pairs with swell bloom */ {
+                f32 m4 = o4 * idx;
+                o3 = tsin(p3 + m4 * c4_m);
+                o2 = tsin(p2 + m4 * 0.42f);
                 ol = 0.6f * tsin(p1 + o2 * idx) + 0.45f * o3;
                 or_ = 0.6f * tsin(p1r + o3 * idx * 0.9f) + 0.45f * o2;
                 break;
-            case 5: /* PLUCK: 3 modulators -> 1 carrier with percussive upper partial decay */
+            }
+            case 5: /* PLUCK: 3 modulators -> 1 carrier with percussive upper partial decay */ {
+                f32 o4p = o4 * 0.28f;
                 o3 = tsin(p3);
                 o2 = tsin(p2);
-                {
-                    f32 pm_env = 0.25f + 0.75f * menv_v;
-                    ol = tsin(p1 + (o2 * 0.52f + (o3 * 0.36f + o4 * 0.28f) * pm_env) * idx);
-                    or_ = tsin(p1r + (o2 * 0.46f + (o3 * 0.40f + o4 * 0.28f) * pm_env) * idx);
-                }
+                ol = tsin(p1 + (o2 * 0.52f + (o3 * 0.36f + o4p) * pm_env) * idx);
+                or_ = tsin(p1r + (o2 * 0.46f + (o3 * 0.40f + o4p) * pm_env) * idx);
                 break;
-            case 6: /* ORGAN: 4-parallel harmonic additive + soft cross-FM */
+            }
+            case 6: /* ORGAN: 4-parallel harmonic additive + soft cross-FM */ {
+                f32 o4g = 0.12f * o4;
                 o2 = tsin(p2 + 0.18f * o4 * idx);
                 o3 = tsin(p3 + 0.14f * o4 * idx);
-                ol = 0.42f * tsin(p1 + 0.15f * o2 * idx) + 0.28f * o2 + 0.18f * o3 + 0.12f * o4;
-                or_ = 0.42f * tsin(p1r + 0.15f * o3 * idx) + 0.24f * o2 + 0.22f * o3 + 0.12f * o4;
+                ol = 0.42f * tsin(p1 + 0.15f * o2 * idx) + 0.28f * o2 + 0.18f * o3 + o4g;
+                or_ = 0.42f * tsin(p1r + 0.15f * o3 * idx) + 0.24f * o2 + 0.22f * o3 + o4g;
                 break;
-            default: /* ALIEN: cross-feedback + ring-FM */
+            }
+            default: /* ALIEN: cross-feedback + ring-FM */ {
+                f32 m3;
                 o3 = tsin(p3 + o4 * idx * 0.95f);
-                o2 = tsin(p2 + o3 * idx * 0.85f);
+                m3 = o3 * idx;
+                o2 = tsin(p2 + m3 * 0.85f);
                 ol = tsin(p1 + o2 * idx) * (0.45f + 0.55f * o3);
-                or_ = tsin(p1r + o3 * idx) * (0.45f + 0.55f * o2);
+                or_ = tsin(p1r + m3) * (0.45f + 0.55f * o2);
                 break;
+            }
             }
             sl += ol * 0.5f;
             sr += or_ * 0.5f;
@@ -239,7 +264,7 @@ H1_HOT static void fm4_render(Voice *v, const Blk *b, f32 *out_l, f32 *out_r, in
 
     v->ph[0] = p1; v->ph[1] = p1r; v->ph[2] = p2; v->ph[3] = p3; v->ph[4] = p4;
     v->s[0] = idx; v->s[1] = fb0; v->s[2] = fb1; v->s[6] = amp;
-    v->s[7] *= 1.0f - onepole_k(0.025f, b->sr / (f32)n);
+    v->s[7] *= F.punch_d;
 }
 
 /* ---- 4-Color Vector Picture: 4-Op Topology Matrix + Live FM Waveform Ring ------- */

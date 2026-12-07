@@ -16,7 +16,7 @@
 static struct {
     int algo;
     f32 duty, sweep, arp, crush;
-    f32 levels, ilevels;          /* CRUSH's quantizer: 2^bits steps */
+    f32 levels, ilevels, sweep_d; /* CRUSH's quantizer: 2^bits steps */
     int hold;                     /* CRUSH's sample-and-hold: samples a value is kept */
 } C;
 
@@ -32,6 +32,7 @@ static void chip_block(const Blk *b)
     C.levels = exp2fx(bits - 1.0f);
     C.ilevels = 1.0f / C.levels;
     C.hold = 1 + (int)(C.crush * C.crush * 9.0f);                   /* 44.1 kHz .. 4.4 kHz */
+    C.sweep_d = 1.0f - onepole_k(0.02f + 0.06f * (1.0f - C.sweep), b->sr / (f32)CTRL);
 }
 
 static void chip_note(Voice *v, const Blk *b)
@@ -73,7 +74,7 @@ static void chip_render(Voice *v, const Blk *b, f32 *out_l, f32 *out_r, int n)
     /* the sweep: a drop from above that dies in ~40..160 ms; DRUM always sweeps */
     if (algo == 6) pitch += sweep * (14.0f + 22.0f * C.sweep);
     else pitch += sweep * C.sweep * 24.0f;
-    v->s[3] = sweep * (1.0f - onepole_k(0.02f + 0.06f * (1.0f - C.sweep), b->sr / (f32)n));
+    v->s[3] = sweep * C.sweep_d;
 
     /* ARP: the chord's next note every 1/60 .. 1/12 s, counted from this voice's own age */
     if (algo == 3) {
@@ -88,55 +89,58 @@ static void chip_render(Voice *v, const Blk *b, f32 *out_l, f32 *out_r, int n)
 
     f = clampf(mtof(pitch), 16.0f, 12000.0f);
     d0 = minf(f * b->isr, 0.45f);
-    d1 = minf(d0 * (algo == 4 ? 0.5f : 1.0f), 0.45f);
+    d1 = minf(d0 * (algo == 4 ? 0.5f : (algo == 7 ? 1.4983f : 1.0f)), 0.45f);
     /* the noise register's clock: with the note (NOISE), or K3 for DRUM's snare */
     dn = algo == 6 ? minf((800.0f + 7000.0f * C.arp) * b->isr, 1.0f) : minf(f * 4.0f * b->isr, 1.0f);
     if (algo == 6) drum = sat(1.0f - v->age * (6.0f - 4.0f * C.sweep));
 
-    for (i = 0; i < n; i++) {
-        f32 x;
-        pn += dn;
-        while (pn >= 1.0f) {                                        /* the register steps at its own clock */
-            pn -= 1.0f;
-            r = lfsr_step(r, algo == 2 && C.duty > 0.3f);
-            nv = (r & 1u) ? 0.7f : -0.7f;
-        }
-        switch (algo) {
-        case 0: /* PULSE */
-        case 3: /* ARP */
-        case 5: /* LEAD: its duty sweeps slowly while held */
-        {
-            f32 duty = algo == 5 ? clampf(C.duty + 0.18f * tsin(v->age * 0.7f), 0.06f, 0.94f) : C.duty;
-            x = 0.62f * pulse_bl(p0, d0, duty);
-            break;
-        }
-        case 1: /* TRI */
-            x = 0.85f * tri16(p0);
-            break;
-        case 2: /* NOISE */
-            x = nv;
-            break;
-        case 4: /* BASS: a pulse an octave down over a stepped triangle another below */
-            x = 0.48f * pulse_bl(p0, d0, C.duty) + 0.55f * tri16(p1);
-            break;
-        case 6: /* DRUM: a falling triangle and a noise burst */
-            x = 0.8f * tri16(p0) * (0.4f + 0.6f * drum) + nv * 0.75f * drum * drum;
-            break;
-        default: /* DUET: two pulses a fifth apart, one of them thin */
-            x = 0.42f * pulse_bl(p0, d0, C.duty) + 0.34f * pulse_bl(p1, minf(d0 * 1.4983f, 0.45f), 0.125f);
-            break;
-        }
-        p0 += d0; if (p0 >= 1.0f) p0 -= 1.0f;
-        p1 += algo == 7 ? minf(d0 * 1.4983f, 0.45f) : d1; if (p1 >= 1.0f) p1 -= 1.0f;
+    {
+        f32 duty = algo == 5 ? clampf(C.duty + 0.18f * tsin(v->age * 0.7f), 0.06f, 0.94f) : C.duty;
+        f32 c_lev = C.levels, c_ilev = C.ilevels, drm_t = 0.4f + 0.6f * drum;
+        int short_m = (algo == 2 && C.duty > 0.3f);
 
-        /* CRUSH: hold a value for `hold` samples, in fewer steps */
-        if (++cnt >= hold) {
-            cnt = 0;
-            held = (f32)(int)(x * C.levels + (x >= 0.0f ? 0.5f : -0.5f)) * C.ilevels;
+        for (i = 0; i < n; i++) {
+            f32 x;
+            pn += dn;
+            while (pn >= 1.0f) {                                    /* the register steps at its own clock */
+                pn -= 1.0f;
+                r = lfsr_step(r, short_m);
+                nv = (r & 1u) ? 0.7f : -0.7f;
+            }
+            switch (algo) {
+            case 0: /* PULSE */
+            case 3: /* ARP */
+            case 5: /* LEAD: its duty sweeps slowly while held */
+                x = 0.62f * pulse_bl(p0, d0, duty);
+                break;
+            case 1: /* TRI */
+                x = 0.85f * tri16(p0);
+                break;
+            case 2: /* NOISE */
+                x = nv;
+                break;
+            case 4: /* BASS: a pulse an octave down over a stepped triangle another below */
+                x = 0.48f * pulse_bl(p0, d0, duty) + 0.55f * tri16(p1);
+                break;
+            case 6: /* DRUM: a falling triangle and a noise burst */
+                x = 0.8f * tri16(p0) * drm_t + nv * 0.75f * drum * drum;
+                break;
+            default: /* DUET: two pulses a fifth apart, one of them thin */
+                x = 0.42f * pulse_bl(p0, d0, duty) + 0.34f * pulse_bl(p1, d1, 0.125f);
+                break;
+            }
+            p0 += d0; if (p0 >= 1.0f) p0 -= 1.0f;
+            p1 += d1; if (p1 >= 1.0f) p1 -= 1.0f;
+
+            /* CRUSH: hold a value for `hold` samples, in fewer steps */
+            if (++cnt >= hold) {
+                cnt = 0;
+                held = (f32)(int)(x * c_lev + (x >= 0.0f ? 0.5f : -0.5f)) * c_ilev;
+            }
+            lp += (held - lp) * 0.72f;                             /* (about 11 kHz: the stepped waves' edge) */
+            out_l[i] = lp;
+            out_r[i] = lp;
         }
-        lp += (held - lp) * 0.72f;                                 /* (about 11 kHz: the stepped waves' edge) */
-        out_l[i] = lp;
-        out_r[i] = lp;
     }
     v->ph[0] = p0; v->ph[1] = p1; v->ph[2] = pn;
     v->s[0] = nv; v->s[5] = (f32)cnt; v->s[6] = held; v->s[8] = lp;

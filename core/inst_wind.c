@@ -335,61 +335,66 @@ static void wind_render(Voice *v, const Blk *b, f32 *out_l, f32 *out_r, int n)
         off = a->shape;
     }
 
-    for (i = 0; i < n; i++) {
-        f32 nz = noise_s(&rng), vb, bp, out;
-        breath += clampf(target - breath, -rate, rate);
-        vph += vib_dt;
-        if (vph >= 1.0f) vph -= 1.0f;
-        vb = tsin(vph);
-        switch (kind) {
-        case K_SAX: {
-            f32 x0, x1, temp, pd;
-            bp = breath + breath * noise_g * 0.15f * nz;
-            x0 = rd(ra, HMASK, wp, d[0] + 1.0f);
-            temp = -0.95f * (0.5f * x0 + 0.5f * s0);
-            s0 = x0;
-            x1 = rd(rb, HMASK, wp, d[1]);
-            out = temp - x1;
-            pd = bp - out;
-            wr(rb, HMASK, wp, temp);
-            wr(ra, HMASK, wp, bp - pd * reed_t(off, slope, pd) - temp);
-            out *= 0.3f;
-            break;
+    {
+        f32 a_gain = a->gain, d0_1 = d[0] + 1.0f, d1_ = d[1];
+        f32 fl_nz = noise_g * 0.6f + chiff, fl_vb = vib_g * 0.6f;
+
+        for (i = 0; i < n; i++) {
+            f32 nz = noise_s(&rng), vb, bp, out;
+            breath += clampf(target - breath, -rate, rate);
+            vph += vib_dt;
+            if (vph >= 1.0f) vph -= 1.0f;
+            vb = (kind != K_SAX) ? tsin(vph) : 0.0f;
+            switch (kind) {
+            case K_SAX: {
+                f32 x0, x1, temp, pd;
+                bp = breath + breath * noise_g * 0.15f * nz;
+                x0 = rd(ra, HMASK, wp, d0_1);
+                temp = -0.95f * (0.5f * x0 + 0.5f * s0);
+                s0 = x0;
+                x1 = rd(rb, HMASK, wp, d1_);
+                out = temp - x1;
+                pd = bp - out;
+                wr(rb, HMASK, wp, temp);
+                wr(ra, HMASK, wp, bp - pd * reed_t(off, slope, pd) - temp);
+                out *= 0.3f;
+                break;
+            }
+            case K_CLARI: {
+                f32 x, pd;
+                bp = breath + breath * noise_g * 0.15f * nz + breath * vib_g * vb;
+                x = rd(row, WMASK, wp, d0_1);
+                pd = -0.95f * (0.5f * x + 0.5f * s0) - bp;
+                s0 = x;
+                wr(row, WMASK, wp, bp + pd * reed_t(off, slope, pd));
+                out = x;
+                break;
+            }
+            default: {
+                f32 x, temp, pd, j;
+                bp = breath + breath * (fl_nz * nz + fl_vb * vb);
+                x = rd(ra, HMASK, wp, d0_1);
+                s0 = (1.0f - FL_POLE) * x + FL_POLE * s0;
+                temp = -s0;
+                pd = bp - 0.5f * temp;
+                wr(rb, HMASK, wp, pd);
+                j = jet_t(rd(rb, HMASK, wp, d1_));
+                dcy = j - dcx + 0.99f * dcy;                 /* (the DC blocker after the jet: STK, 2020) */
+                dcx = j;
+                wr(ra, HMASK, wp, dcy + 0.5f * temp);
+                out = 0.3f * x;
+                break;
+            }
+            }
+            wp++;
+            /* the air: the noise high-passed, riding on the breath */
+            air_y = 0.7f * (air_y + nz - air_x);
+            air_x = nz;
+            out = out * a_gain + air_g * breath * air_y;
+            tone += tone_c * (out - tone);
+            out_l[i] = tone;
+            out_r[i] = tone;
         }
-        case K_CLARI: {
-            f32 x, pd;
-            bp = breath + breath * noise_g * 0.15f * nz + breath * vib_g * vb;
-            x = rd(row, WMASK, wp, d[0] + 1.0f);
-            pd = -0.95f * (0.5f * x + 0.5f * s0) - bp;
-            s0 = x;
-            wr(row, WMASK, wp, bp + pd * reed_t(off, slope, pd));
-            out = x;
-            break;
-        }
-        default: {
-            f32 x, temp, pd, j;
-            bp = breath + breath * ((noise_g * 0.6f + chiff) * nz + vib_g * 0.6f * vb);
-            x = rd(ra, HMASK, wp, d[0] + 1.0f);
-            s0 = (1.0f - FL_POLE) * x + FL_POLE * s0;
-            temp = -s0;
-            pd = bp - 0.5f * temp;
-            wr(rb, HMASK, wp, pd);
-            j = jet_t(rd(rb, HMASK, wp, d[1]));
-            dcy = j - dcx + 0.99f * dcy;                     /* (the DC blocker after the jet: STK, 2020) */
-            dcx = j;
-            wr(ra, HMASK, wp, dcy + 0.5f * temp);
-            out = 0.3f * x;
-            break;
-        }
-        }
-        wp++;
-        /* the air: the noise high-passed, riding on the breath */
-        air_y = 0.7f * (air_y + nz - air_x);
-        air_x = nz;
-        out = out * a->gain + air_g * breath * air_y;
-        tone += tone_c * (out - tone);
-        out_l[i] = tone;
-        out_r[i] = tone;
     }
     v->s[0] = s0; v->s[1] = dcx; v->s[2] = dcy; v->s[5] = breath; v->s[6] = tone; v->s[7] = air_x; v->s[8] = air_y;
     v->ph[0] = vph;

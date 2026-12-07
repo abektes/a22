@@ -68,6 +68,7 @@ static const f32 METAL_RAT[6] = {1.0f, 1.4471f, 1.6170f, 1.9265f, 2.5028f, 2.663
 static struct {
     int algo;
     f32 tune, dec, punch, grit;
+    Svf fm;
 } D;
 static uint32_t kit_hat_gen;
 static f32 kit_t_was;
@@ -81,6 +82,7 @@ static void kit_block(const Blk *b)
     D.dec  = exp2fx((b->k[1] - 0.5f) * 4.8f);
     D.punch = b->k[2];
     D.grit  = b->k[3];
+    svf_set(&D.fm, clampf(5400.0f * KITS[D.algo].bright, 600.0f, 15500.0f), 0.85f, b->isr);
 }
 
 static void kit_note(Voice *v, const Blk *b)
@@ -160,90 +162,104 @@ H1_HOT static void kit_render(Voice *v, const Blk *b, f32 *out_l, f32 *out_r, in
         z_kd = 0.992f;
     }
     svf_set(&fn, clampf(d->nfc * k->bright * (0.75f + 0.5f * vel), 120.0f, 16000.0f), d->nq, b->isr);
-    svf_set(&fm, clampf(5400.0f * k->bright, 600.0f, 15500.0f), 0.85f, b->isr);
+    fm = D.fm;
     pan_gains(v->pan, &gl, &gr);
 
-    for (i = 0; i < n; i++) {
-        f32 x = 0.0f, lo, bp;
-        /* 2-op exponential FM drum body */
-        if (tone > 0.0f && at > 0.0002f) {
-            f32 f = minf(f0 * exp2fx(sweep * sw), 14000.0f) * b->isr;
-            f32 m;
-            ph += f; if (ph >= 1.0f) ph -= 1.0f;
-            pm += minf(f * d->fm_rat, 0.44f); if (pm >= 1.0f) pm -= 1.0f;
-            m = tsin(pm) * fmi * (0.25f + 0.75f * sw * at);
-            x += tsin(ph + m) * tone * at;
-            if (click > 0.0f && v->u[1] < 88u)
-                x += click * (1.0f - (f32)v->u[1] * (1.0f / 88.0f)) * tsin((f32)v->u[1] * 0.18f);
-            sw *= ks;
-            at *= kt;
-        }
-        /* Filtered noise (snare wires, multi-burst 808/909 clap, shaker) */
-        if (nlev > 0.0f && an > 0.0002f) {
-            f32 nz = noise_s(&v->u[0]);
-            SVF_TICK(fn, &v->s[0], nz, lo, bp);
-            x += nlev * an * (d->nmode == 0 ? lo : (d->nmode == 1 ? bp * 1.45f : (nz - lo - bp * fn.k)));
-            an *= (clap && v->u[1] < 1260u) ? (kn * kn * kn) : kn;
-            if (clap && (v->u[1] == 420u || v->u[1] == 840u || v->u[1] == 1260u))
-                an = 1.0f;
-        }
-        /* 6-oscillator metallic cluster (808/909 hats, cowbell, crash) */
-        if (mlev > 0.0f && am > 0.0002f) {
-            f32 met = 0.0f;
-            for (j = 0; j < nmet; j++) {
-                f32 p = v->ph[j] + mf * METAL_RAT[j] * b->isr;
-                if (p >= 1.0f) p -= (f32)(int)p;
-                v->ph[j] = p;
-                met += p < 0.5f ? 1.0f : -1.0f;
+    {
+        uint32_t rng = v->u[0], scnt = v->u[1];
+        uint32_t z_len = z->len, z_loop = z->loop, z_lidx = z->lidx > 88u ? 88u : z->lidx;
+        int32_t z_lpred = z->lpred;
+        f32 fm_rat = d->fm_rat, z_gain = z->gain, smp_mix = k->smp_mix, b_isr = b->isr;
+        f32 kn3 = kn * kn * kn;
+        int nmode = d->nmode;
+
+        for (i = 0; i < n; i++) {
+            f32 x = 0.0f, lo, bp;
+            /* 2-op exponential FM drum body */
+            if (tone > 0.0f && at > 0.0002f) {
+                f32 f = minf(f0 * exp2fx(sweep * sw), 14000.0f) * b_isr;
+                f32 m;
+                ph += f; if (ph >= 1.0f) ph -= 1.0f;
+                pm += minf(f * fm_rat, 0.44f); if (pm >= 1.0f) pm -= 1.0f;
+                m = tsin(pm) * fmi * (0.25f + 0.75f * sw * at);
+                x += tsin(ph + m) * tone * at;
+                if (click > 0.0f && scnt < 88u)
+                    x += click * (1.0f - (f32)scnt * (1.0f / 88.0f)) * tsin((f32)scnt * 0.18f);
+                sw *= ks;
+                at *= kt;
             }
-            met *= (nmet == 2 ? 0.5f : 0.22f);
-            SVF_TICK(fm, &v->s[2], met, lo, bp);
-            x += mlev * am * (type == COW ? bp * 1.35f : (met - lo - bp * fm.k));
-            am *= km;
-        }
-        /* Hybrid acoustic ADPCM transient layer (CRISP / LOFI / WORLD / 909) */
-        if (use_smp && z_env > 0.0004f) {
-            f32 fr, sx;
-            z_frac += z_inc;
-            while (z_frac >= 65536u) {
-                z_frac -= 65536u;
-                z_prev = z_cur;
-                if (z_idx >= z->len && z->loop < z->len) {
-                    z_idx = z->loop;
-                    z_pred = z->lpred;
-                    z_step = z->lidx > 88u ? 88u : z->lidx;
+            /* Filtered noise (snare wires, multi-burst 808/909 clap, shaker) */
+            if (nlev > 0.0f && an > 0.0002f) {
+                f32 nz = noise_s(&rng);
+                SVF_TICK(fn, &v->s[0], nz, lo, bp);
+                x += nlev * an * (nmode == 0 ? lo : (nmode == 1 ? bp * 1.45f : (nz - lo - bp * fn.k)));
+                an *= (clap && scnt < 1260u) ? kn3 : kn;
+                if (clap && (scnt == 420u || scnt == 840u || scnt == 1260u))
+                    an = 1.0f;
+            }
+            /* 6-oscillator metallic cluster (808/909 hats, cowbell, crash) */
+            if (mlev > 0.0f && am > 0.0002f) {
+                f32 met = 0.0f;
+#if defined(H1_DEVICE) && defined(__clang__)
+#pragma clang loop unroll(disable)
+#endif
+                for (j = 0; j < nmet; j++) {
+                    f32 p = v->ph[j] + mf * METAL_RAT[j] * b_isr;
+                    if (p >= 1.0f) p -= (f32)(int)p;
+                    v->ph[j] = p;
+                    met += p < 0.5f ? 1.0f : -1.0f;
                 }
-                if (z_idx < z->len) {
-                    uint32_t nib = (zd[z_idx >> 1] >> ((z_idx & 1u) << 2)) & 15u, sz = plunk_steps[z_step];
-                    int32_t q = (int32_t)(sz >> 3);
-                    if (nib & 4u) q += (int32_t)sz;
-                    if (nib & 2u) q += (int32_t)(sz >> 1);
-                    if (nib & 1u) q += (int32_t)(sz >> 2);
-                    z_pred = iclamp(nib & 8u ? z_pred - q : z_pred + q, -32768, 32767);
-                    z_step = (uint32_t)iclamp((int32_t)z_step + ((nib & 4u) ? (int32_t)((nib & 3u) * 2u + 2u) : -1), 0, 88);
-                    z_idx++;
-                    z_cur = (f32)z_pred * (1.0f / 32768.0f);
-                } else {
-                    z_cur = 0.0f;
+                met *= (nmet == 2 ? 0.5f : 0.22f);
+                SVF_TICK(fm, &v->s[2], met, lo, bp);
+                x += mlev * am * (type == COW ? bp * 1.35f : (met - lo - bp * fm.k));
+                am *= km;
+            }
+            /* Hybrid acoustic ADPCM transient layer (CRISP / LOFI / WORLD / 909) */
+            if (use_smp && z_env > 0.0004f) {
+                f32 fr, sx;
+                z_frac += z_inc;
+                while (z_frac >= 65536u) {
+                    z_frac -= 65536u;
+                    z_prev = z_cur;
+                    if (z_idx >= z_len && z_loop < z_len) {
+                        z_idx = z_loop;
+                        z_pred = z_lpred;
+                        z_step = z_lidx;
+                    }
+                    if (z_idx < z_len) {
+                        uint32_t nib = (zd[z_idx >> 1] >> ((z_idx & 1u) << 2)) & 15u, sz = plunk_steps[z_step];
+                        int32_t q = (int32_t)(sz >> 3);
+                        if (nib & 4u) q += (int32_t)sz;
+                        if (nib & 2u) q += (int32_t)(sz >> 1);
+                        if (nib & 1u) q += (int32_t)(sz >> 2);
+                        z_pred = iclamp(nib & 8u ? z_pred - q : z_pred + q, -32768, 32767);
+                        z_step = (uint32_t)iclamp((int32_t)z_step + ((nib & 4u) ? (int32_t)((nib & 3u) * 2u + 2u) : -1), 0, 88);
+                        z_idx++;
+                        z_cur = (f32)z_pred * (1.0f / 32768.0f);
+                    } else {
+                        z_cur = 0.0f;
+                    }
                 }
+                fr = (f32)z_frac * (1.0f / 65536.0f);
+                sx = (z_prev + (z_cur - z_prev) * fr) * z_gain * z_env * smp_mix * vel;
+                z_env *= z_kd;
+                x += sx;
             }
-            fr = (f32)z_frac * (1.0f / 65536.0f);
-            sx = (z_prev + (z_cur - z_prev) * fr) * z->gain * z_env * k->smp_mix * vel;
-            z_env *= z_kd;
-            x += sx;
-        }
-        v->u[1]++;
-        x = softclip(x * drive) * comp;
-        if (crush > 0.02f) {
-            hc += hstep;
-            if (hc >= 1.0f) {
-                hc -= 1.0f;
-                hold = (f32)ifloor(x * 28.0f + 0.5f) * (1.0f / 28.0f);
+            scnt++;
+            x = softclip(x * drive) * comp;
+            if (crush > 0.02f) {
+                hc += hstep;
+                if (hc >= 1.0f) {
+                    hc -= 1.0f;
+                    hold = (f32)ifloor(x * 28.0f + 0.5f) * (1.0f / 28.0f);
+                }
+                x = hold;
             }
-            x = hold;
+            out_l[i] = x * gl;
+            out_r[i] = x * gr;
         }
-        out_l[i] = x * gl;
-        out_r[i] = x * gr;
+
+        v->u[0] = rng; v->u[1] = scnt;
     }
 
     v->s[4] = at; v->s[5] = an; v->s[6] = am; v->s[7] = sw;

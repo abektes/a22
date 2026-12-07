@@ -90,20 +90,24 @@ static inline void svf_set(Svf *f, f32 fc, f32 q, f32 isr)
     } while (0)
 
 /* 24 dB/oct Zero-Delay-Feedback Non-Linear Analog Ladder Filter (Moog/Digitone style) */
-typedef struct Ladder { f32 g, k, comp; } Ladder;
+typedef struct Ladder { f32 g, g2, g3, k, c1, den; } Ladder;
 static inline void ladder_set(Ladder *f, f32 fc, f32 reso, f32 isr)
 {
     f32 x = clampf(fc * isr, 0.00025f, 0.40f);
     f32 t = tanfx(H1_PI * x);
-    f->g = t / (1.0f + t);
-    f->k = clampf(reso, 0.0f, 3.85f);
-    f->comp = 0.48f * f->k;
+    f32 g = t / (1.0f + t), g2 = g * g, k = clampf(reso, 0.0f, 3.85f);
+    f->g = g;
+    f->g2 = g2;
+    f->g3 = g2 * g;
+    f->k = k;
+    f->c1 = 1.0f + 0.48f * k;
+    f->den = 1.0f + k * (g2 * g2);
 }
 static inline f32 ladder_tick(const Ladder *f, f32 *s, f32 x)
 {
-    f32 G = f->g, G2 = G * G, G3 = G2 * G, G4 = G2 * G2;
-    f32 S = G3 * s[0] + G2 * s[1] + G * s[2] + s[3];
-    f32 u = (x * (1.0f + f->comp) - f->k * S) / (1.0f + f->k * G4);
+    f32 G = f->g;
+    f32 S = f->g3 * s[0] + f->g2 * s[1] + G * s[2] + s[3];
+    f32 u = (x * f->c1 - f->k * S) / f->den;
     f32 v, y;
     u = softclip(u);
     v = (u - s[0]) * G; y = v + s[0]; s[0] = y + v;

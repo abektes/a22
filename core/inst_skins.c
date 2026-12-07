@@ -64,12 +64,18 @@ static const Treat TREAT[4] = {
 static struct {
     int algo;
     f32 tune, dec, tone, room;
+    f32 kg, choke_kd, kp, kr, kh, comp, hstep, pres, room_g;
+    uint32_t gate_n, pn, d1, d2;
+    Svf lp;
 } S;
 static uint32_t sk_hat_gen;
 static f32 sk_t_was;
 
 static void sk_block(const Blk *b)
 {
+    const Treat *tr;
+    int kit;
+    f32 size, top;
     if (b->time < sk_t_was) sk_hat_gen = 0;
     sk_t_was = b->time;
     S.algo = b->algo & 7;
@@ -77,6 +83,26 @@ static void sk_block(const Blk *b)
     S.dec = exp2fx((b->k[1] - 0.5f) * 4.0f);
     S.tone = b->k[2];
     S.room = b->k[3];
+
+    tr = &TREAT[S.algo & 3];
+    kit = (S.algo >> 2) & 1;
+    size = tr->size * (kit ? 1.7f : 1.0f);
+    top = S.tone < 0.5f ? tr->top * exp2fx((S.tone - 0.5f) * 9.0f) : tr->top;
+    S.kg = 1.0f - onepole_k(0.012f, b->sr);
+    S.choke_kd = 1.0f - onepole_k(0.010f, b->sr);
+    S.kp = onepole_k(1.0f / (2.0f * H1_PI * 2500.0f), b->sr);
+    S.kr = onepole_k(1.0f / (2.0f * H1_PI * 4200.0f), b->sr);
+    S.kh = onepole_k(1.0f / (2.0f * H1_PI * 200.0f), b->sr);   /* (the reflections' low end taken out: a
+                                                                  * kick's 80 Hz would cancel against them) */
+    S.comp = 1.0f / (0.60f + 0.40f * tr->drive);
+    S.hstep = 1.0f - tr->crush * 0.85f;
+    S.pres = S.tone > 0.5f ? (S.tone - 0.5f) * 2.4f : 0.0f;
+    S.room_g = S.room * S.room * 0.9f;
+    S.gate_n = tr->gate > 0.0f ? (uint32_t)(tr->gate * S.dec * b->sr) : 0xFFFFFFFFu;
+    S.pn = (uint32_t)(0.006f * b->sr);
+    S.d1 = (uint32_t)(0.0097f * size * b->sr);
+    S.d2 = (uint32_t)(0.0173f * size * b->sr);
+    svf_set(&S.lp, clampf(top, 300.0f, 18000.0f), 0.62f, b->isr);
 }
 
 /* ---- an ADPCM reader, packed into two words of a voice and two floats ----
@@ -161,7 +187,6 @@ static void sk_note(Voice *v, const Blk *b)
 static void sk_render(Voice *v, const Blk *b, f32 *out_l, f32 *out_r, int n)
 {
     int type = iclamp((int)v->s[14], 0, NDRUM - 1), i;
-    int kit = (S.algo >> 2) & 1;
     const Treat *tr = &TREAT[S.algo & 3];
     uint32_t zone = v->q[2] & 0xFFu, cnt = v->q[3];
     const PlunkZone *z = &plunk_zones[zone < VZ_N ? zone : 0];
@@ -172,29 +197,17 @@ static void sk_render(Voice *v, const Blk *b, f32 *out_l, f32 *out_r, int n)
     f32 rate = exp2fx(clampf(semis * (1.0f / 12.0f), -2.5f, 2.5f));
     uint32_t inc = (uint32_t)(rate * (f32)z->rate * b->isr * 65536.0f);
     f32 kd = 1.0f - onepole_k(maxf(0.008f, z->tau * S.dec * tr->dec), b->sr);
-    f32 kg = 1.0f - onepole_k(0.012f, b->sr);
-    uint32_t gate_n = tr->gate > 0.0f ? (uint32_t)(tr->gate * S.dec * b->sr) : 0xFFFFFFFFu;
-    uint32_t pn = (uint32_t)(0.006f * b->sr);
-    f32 gain = z->gain * vel;
-    f32 room = S.room * S.room * 0.9f;
-    f32 size = tr->size * (kit ? 1.7f : 1.0f);
-    uint32_t d1 = (uint32_t)(0.0097f * size * b->sr), d2 = (uint32_t)(0.0173f * size * b->sr);
-    f32 top = S.tone < 0.5f ? tr->top * exp2fx((S.tone - 0.5f) * 9.0f) : tr->top;
-    f32 pres = S.tone > 0.5f ? (S.tone - 0.5f) * 2.4f : 0.0f;
-    f32 kp = onepole_k(1.0f / (2.0f * H1_PI * 2500.0f), b->sr);
-    f32 kr = onepole_k(1.0f / (2.0f * H1_PI * 4200.0f), b->sr);
-    f32 kh = onepole_k(1.0f / (2.0f * H1_PI * 200.0f), b->sr);   /* (the reflections' low end taken out: a
-                                                                  * kick's 80 Hz would cancel against them) */
-    f32 comp = 1.0f / (0.60f + 0.40f * tr->drive);
-    f32 hstep = 1.0f - tr->crush * 0.85f, hold = v->s[12], hc = v->s[13];
-    f32 env = v->s[6], gl, gr;
+    f32 kg = S.kg, kp = S.kp, kr = S.kr, kh = S.kh, comp = S.comp, hstep = S.hstep, pres = S.pres;
+    uint32_t gate_n = S.gate_n, pn = S.pn, d1 = S.d1, d2 = S.d2;
+    f32 gain = z->gain * vel, room = S.room_g;
+    f32 hold = v->s[12], hc = v->s[13], env = v->s[6], gl, gr;
     f32 punch = tr->punch + (type == KICK || type == SNARE || type == TOML || type == TOMM || type == TOMH ? b->punch : 0.0f);
     Rd m, r1, r2;
-    Svf lp;
+    Svf lp = S.lp;
 
     if (inc > (6u << 16)) inc = 6u << 16;
     if (type == OHAT && ((v->q[2] >> 8) & 0xFFFFFFu) != (sk_hat_gen & 0xFFFFFFu))
-        kd = minf(kd, 1.0f - onepole_k(0.010f, b->sr));         /* choked by the closed hat */
+        kd = minf(kd, S.choke_kd);                               /* choked by the closed hat */
     if (env < 0.0002f) {
         for (i = 0; i < n; i++) out_l[i] = out_r[i] = 0.0f;
         v->q[3] = cnt + (uint32_t)n;
@@ -203,44 +216,52 @@ static void sk_render(Voice *v, const Blk *b, f32 *out_l, f32 *out_r, int n)
     rd_load(&m, v->u[0], v->u[1], &v->s[0]);
     rd_load(&r1, v->u[2], v->u[3], &v->s[2]);
     rd_load(&r2, v->q[0], v->q[1], &v->s[4]);
-    svf_set(&lp, clampf(top, 300.0f, 18000.0f), 0.62f, b->isr);
     pan_gains(v->pan, &gl, &gr);
 
-    for (i = 0; i < n; i++) {
-        f32 x = rd_tick(&m, z, zd, inc) * gain * env, lo, bp;
-        if (punch > 0.0f && cnt < pn)
-            x *= 1.0f + punch * (1.0f - (f32)cnt / (f32)pn);
-        if (tr->crush > 0.0f) {              /* (held and rounded first: the filter after smooths the steps) */
-            hc += hstep;
-            if (hc >= 1.0f) {
-                hc -= 1.0f;
-                hold = tr->steps > 0.0f ? (f32)ifloor(x * tr->steps + 0.5f) / tr->steps : x;
+    {
+        f32 tr_crush = tr->crush, tr_steps = tr->steps, tr_drive = tr->drive;
+        f32 s9 = v->s[9], hp0 = v->ph[0], hp1 = v->ph[1], s10 = v->s[10], s11 = v->s[11];
+
+        for (i = 0; i < n; i++) {
+            f32 x = rd_tick(&m, z, zd, inc) * gain * env, lo, bp, ol, or_;
+            if (punch > 0.0f && cnt < pn)
+                x *= 1.0f + punch * (1.0f - (f32)cnt / (f32)pn);
+            if (tr_crush > 0.0f) {           /* (held and rounded first: the filter after smooths the steps) */
+                hc += hstep;
+                if (hc >= 1.0f) {
+                    hc -= 1.0f;
+                    hold = tr_steps > 0.0f ? (f32)ifloor(x * tr_steps + 0.5f) / tr_steps : x;
+                }
+                x = hold;
             }
-            x = hold;
+            x = softclip(x * tr_drive) * comp;
+            SVF_TICK(lp, &v->s[7], x, lo, bp);
+            x = lo;
+            (void)bp;
+            if (pres > 0.0f) {
+                s9 += (x - s9) * kp;
+                x += (x - s9) * pres;
+            }
+            ol = x * gl;
+            or_ = x * gr;
+            if (room > 0.0004f) {
+                f32 e1 = cnt >= d1 ? rd_tick(&r1, z, zd, inc) * gain * env * room : 0.0f;
+                f32 e2 = cnt >= d2 ? rd_tick(&r2, z, zd, inc) * gain * env * room : 0.0f;
+                f32 rl = 0.62f * e1 + 0.22f * e2, rr = 0.22f * e1 + 0.50f * e2;
+                hp0 += (rl - hp0) * kh;
+                hp1 += (rr - hp1) * kh;
+                s10 += (rl - hp0 - s10) * kr;
+                s11 += (rr - hp1 - s11) * kr;
+                ol += s10;
+                or_ += s11;
+            }
+            out_l[i] = ol;
+            out_r[i] = or_;
+            env *= cnt >= gate_n ? kg : kd;
+            cnt++;
         }
-        x = softclip(x * tr->drive) * comp;
-        SVF_TICK(lp, &v->s[7], x, lo, bp);
-        x = lo;
-        (void)bp;
-        if (pres > 0.0f) {
-            v->s[9] += (x - v->s[9]) * kp;
-            x += (x - v->s[9]) * pres;
-        }
-        out_l[i] = x * gl;
-        out_r[i] = x * gr;
-        if (room > 0.0004f) {
-            f32 e1 = cnt >= d1 ? rd_tick(&r1, z, zd, inc) * gain * env * room : 0.0f;
-            f32 e2 = cnt >= d2 ? rd_tick(&r2, z, zd, inc) * gain * env * room : 0.0f;
-            f32 rl = 0.62f * e1 + 0.22f * e2, rr = 0.22f * e1 + 0.50f * e2;
-            v->ph[0] += (rl - v->ph[0]) * kh;
-            v->ph[1] += (rr - v->ph[1]) * kh;
-            v->s[10] += (rl - v->ph[0] - v->s[10]) * kr;
-            v->s[11] += (rr - v->ph[1] - v->s[11]) * kr;
-            out_l[i] += v->s[10];
-            out_r[i] += v->s[11];
-        }
-        env *= cnt >= gate_n ? kg : kd;
-        cnt++;
+
+        v->s[9] = s9; v->ph[0] = hp0; v->ph[1] = hp1; v->s[10] = s10; v->s[11] = s11;
     }
 
     rd_store(&m, &v->u[0], &v->u[1], &v->s[0]);
