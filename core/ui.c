@@ -2652,7 +2652,7 @@ static void draw_toast(void)
     f32 a = 1.0f - smooth01((toast_t - 0.95f) / 0.35f), y = 114.0f, w;
     int i;
     if (a <= 0.01f || !toast_s[0]) return;
-    w = g_text_w(toast_s, 13.0f);
+    w = toast_pips >= 0 ? 90.0f : g_text_w(toast_s, 13.0f);
     g_mode(G_PAINT);
     g_rect(120.0f - w * 0.5f - 10.0f, y - 7.0f, w + 20.0f, toast_pips >= 0 ? 36.0f : 26.0f, 0.0f);
     g_mode(G_MAX);
@@ -2663,7 +2663,7 @@ static void draw_toast(void)
     g_text(120.0f, y, toast_s, 13.0f, 1.8f, 1.0f, 1);
     if (toast_pips >= 0) {
         for (i = 0; i < NALGO; i++) {
-            f32 x = 120.0f + ((f32)i - 3.5f) * 11.0f;
+            f32 x = 120.0f + ((f32)i - 3.5f) * 13.0f;
             g_color(i == toast_pips ? GC_ORANGE : GC_SLATE);
             g_disc(x, y + 21.0f, i == toast_pips ? 3.0f : 1.4f, i == toast_pips ? 1.0f : 0.5f);
         }
