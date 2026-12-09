@@ -3,6 +3,36 @@
 A22's own history starts here. It is derived from h1 as of its 0.3.0; h1's history is in
 [jakehandy/h1's CHANGELOG](https://github.com/jakehandy/h1/blob/main/CHANGELOG.md).
 
+## 1.0.1
+
+Identity `FM-1_4122010001`. Released 2026-12-09. Faster engine code and more room in the flash, a fixed preset box, and
+corestat across all fifteen engines, from gabrii's pull requests (#37, #38, #39); no new features, and every engine
+sounds the same to the bit as in 1.0.0. Run on one FM-1 with CI's test packages of the same code, timed back to back
+against 1.0.0 the same day (eight-note chords, PLATE), no crash recorded, the four projects unchanged to the byte:
+- the image is 548,896 B of the 581,564 B slot (1.0.0: 572,104 B, so 23 KB more room); SRAM keeps 10,424 B free
+  (1.0.0: 8,792 B);
+- all 120 algorithms (#39's code): 49.8% of the audio time on average (1.0.0: 50.0%), peak 71% (1.0.0: 73%), 44 frames
+  a second on average; no late or shed audio; idle with each of the eight effects unchanged;
+- PERC 48.9% on average and 66% at its peak (1.0.0: 56.4% and 73%), 46 frames a second (39); WIRE 53.2% and 61%
+  (55.2% and 64%); STACK as 1.0.0 (55.2%, peak 67%); MONO about 2 points over 1.0.0 (peak 41%);
+- the second core's stack at most 564 B deep of its 2,816 B.
+
+**Engines**
+- ANALOG and WIRE's voices now run from RAM, as seven engines already did (nine of fifteen now). Their renders are
+  smaller: ANALOG's from 21,234 B to 5,996 B, SHAPER's from 16,800 B to 7,766 B; what does not change within a block
+  (detune ratios, decay constants, filter settings) is worked out once a block instead of once a voice.
+- PERC works only on the modes still sounding, packed before the sample loop: its heaviest algorithm, GAMELAN, peaked at
+  72% of the audio time and now 66%.
+- STACK keeps 1.0.0's render: the shorter one timed slower on the FM-1 (STACK CHOIR 19 frames a second against 21).
+
+**Screen**
+- The preset and FX box keeps one width, so its eight dots stay inside the frame on short names (PAD, 808, OFF) and the
+  box no longer jumps as ALGO turns. `tests/basics.c` checks every preset and effect name.
+
+**Tests**
+- `tests/corestat.c` measures all fifteen engines (eighteen scenarios), takes a name prefix, and fails when one core and
+  two sound different.
+
 ## 1.0.0
 
 Identity `FM-1_4122010000`. Released 2026-12-03. Fixes from a review of 0.9.0; no new features. Run on one FM-1 (CI's

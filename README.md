@@ -19,7 +19,7 @@ A22 is derived from [h1](https://github.com/jakehandy/h1) by Jake Handy and buil
 <img src="docs/img/a22/wave.png" width="120" alt="WAVE"> <img src="docs/img/a22/chip.png" width="120" alt="CHIP"> <img src="docs/img/a22/cycle.png" width="120" alt="CYCLE"> <img src="docs/img/a22/skins.png" width="120" alt="SKINS">
 </p>
 
-> **1.0.0.** Every release is installed and run on the author's FM-1 first, with every engine, effect and the tape
+> **1.0.1.** Every release is installed and run on the author's FM-1 first, with every engine, effect and the tape
 > driven over USB, and The Firmware Hub found no problem on a unit with the newer flash chip. Know the way back to
 > stock or another firmware before you install (see [If something goes wrong](#if-something-goes-wrong)).
 
