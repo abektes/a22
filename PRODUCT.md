@@ -62,6 +62,7 @@ effects, mixer, sequencers and USB audio/MIDI support that, and the animated col
   With 0.7.2, a dense four-layer loop jam peaked at 75% audio with no late audio.
   With 0.9.0 (2026-12-03), WIND's eight algorithms with an eight-note chord: audio 35% average, 38% at its peak.
   With 1.0.0 (2026-12-03), WIND with PLATE: 36% average, 39% at its peak; a four-track house loop over MIDI peaked at 60%.
+  With 1.0.1 (2026-12-09), eight-note chords on all 120 algorithms with PLATE: audio 49.8% average, 71% at its peak.
   Each CHANGELOG section lists what its release was measured doing.
 - No testimonials, users counts, press or reviews exist: never invent them.
 
