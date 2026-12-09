@@ -31,19 +31,22 @@ static struct {
     int algo;
     f32 spread, chord, drift, glow;
     f32 w_lfo1, w_lfo2;
-    f32 cut, q;
+    f32 cut, q, ca, cb;
+    f32 ratio[4];
 } C;
 static f32 cl_ph1, cl_ph2, cl_t_was;
 
 static void cluster_block(const Blk *b)
 {
-    f32 dt = b->step;
+    static const f32 det_off[4] = {-0.85f, -0.28f, 0.31f, 0.88f};
+    f32 dt = b->step, semi[4] = {0.0f, 0.0f, 0.0f, 0.0f}, det_st;
+    int algo = b->algo & 7, k;
     if (b->time < cl_t_was) cl_ph1 = cl_ph2 = 0.0f;
     cl_t_was = b->time;
     cl_ph1 = fractf(cl_ph1 + (0.31f + 0.55f * b->k[2]) * dt);
     cl_ph2 = fractf(cl_ph2 + (0.73f + 0.90f * b->k[2]) * dt);
 
-    C.algo   = b->algo & 7;
+    C.algo   = algo;
     C.spread = b->k[0];
     C.chord  = b->k[1];
     C.drift  = b->k[2];
@@ -52,6 +55,44 @@ static void cluster_block(const Blk *b)
     C.w_lfo2 = tsin(cl_ph2);
     C.cut    = 260.0f * exp2fx(C.glow * 6.0f);       /* 260 Hz .. 16.6 kHz */
     C.q      = 0.72f + 1.45f * (1.0f - C.glow) * (0.3f + 0.7f * C.drift);
+    C.ca     = 0.0f;
+    C.cb     = 0.0f;
+    if (algo == 0) { C.ca = 0.45f + 0.55f * C.glow; C.cb = 0.30f + 0.55f * C.glow; }
+    else if (algo == 1) C.ca = 0.25f + 0.70f * C.glow;
+    else if (algo == 2) C.ca = clampf(0.5f - 0.35f * C.chord + 0.12f * C.w_lfo2, 0.10f, 0.90f);
+    else if (algo == 4) C.ca = 0.30f + 0.70f * C.chord;
+    else if (algo == 6) C.ca = 0.10f + 0.16f * C.glow;
+    else if (algo == 7) C.ca = 1.0f + 0.5f * C.drift;
+
+    /* Voice interval arrangement & micro-detune ratios once per block */
+    if (algo == 1 || algo == 7) {
+        int ci = iclamp((int)(C.chord * 7.99f), 0, 7);
+        semi[1] = CL_CHORD[ci][0];
+        semi[2] = CL_CHORD[ci][1];
+        semi[3] = CL_CHORD[ci][2];
+    } else if (algo == 0 || algo == 3) {
+        f32 s = C.chord;
+        semi[1] = (s > 0.35f) ? 7.0f * smooth01((s - 0.35f) * 1.54f) : 0.0f;
+        semi[2] = 12.0f * smooth01(s);
+        semi[3] = (s > 0.60f) ? 12.0f + 7.0f * smooth01((s - 0.60f) * 2.5f) : (12.0f * s);
+    } else if (algo == 2) {
+        semi[0] = -12.0f;
+        semi[2] = (C.chord > 0.5f) ? 12.0f : 0.0f;
+    } else if (algo == 4) {
+        semi[1] = 12.0f;
+        semi[2] = 19.0195f;
+        semi[3] = 24.0f;
+    } else if (algo == 5) {
+        semi[1] = 7.0f;
+        semi[2] = 12.0f;
+        semi[3] = 12.0f + (C.chord > 0.5f ? 7.0f : 0.0f);
+    } else {
+        semi[2] = 12.0f;
+        semi[3] = (C.chord > 0.65f) ? 7.0f : 0.0f;
+    }
+    det_st = 0.04f + 0.48f * C.spread * C.spread;
+    for (k = 0; k < 4; k++)
+        C.ratio[k] = exp2fx((semi[k] + det_off[k] * det_st) * (1.0f / 12.0f));
 }
 
 static void cluster_note(Voice *v, const Blk *b)
@@ -73,12 +114,10 @@ static void cluster_render_a(Voice *v, const Blk *b, f32 *out_l, f32 *out_r,
     f32 pitch = v->pitch + b->bend;
     f32 vel = lerpf(1.0f, 0.35f + 0.85f * v->vel_f, b->vel_sens);
     f32 menv = lerpf(1.0f, 0.25f + 1.15f * v->menv, b->menv_amt);
-    f32 det_st = (0.04f + 0.48f * C.spread * C.spread);
     f32 drift_amt = C.drift * (algo == 7 ? 0.34f : 0.14f);
     f32 sh_idx = (0.08f + 0.65f * C.drift) * vel * menv * clampf(exp2fx((62.0f - pitch) * (1.0f / 28.0f)), 0.30f, 1.40f);
     f32 swell = (algo == 3 || algo == 5) ? (0.35f + 0.65f * sat(v->age * 3.5f)) : 1.0f;
-    f32 semi[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    f32 d[4], dm, dd;
+    f32 d0, d1, d2, d3, dm, dd;
     f32 p0 = v->ph[0], p1 = v->ph[1], p2 = v->ph[2], p3 = v->ph[3], pm = v->ph[4], pd = v->ph[5];
     f32 wid = 0.15f + 0.85f * C.spread;
     f32 fc;
@@ -86,56 +125,15 @@ static void cluster_render_a(Voice *v, const Blk *b, f32 *out_l, f32 *out_r,
 
     if (algo == 5) pitch -= 12.0f;  /* DRONE sits deep */
 
-    /* Voice interval arrangement per algorithm */
-    if (algo == 1 || algo == 7) {
-        /* CHORD / DREAM: discrete musical chord stack on K2 */
-        int ci = iclamp((int)(C.chord * 7.99f), 0, 7);
-        semi[1] = CL_CHORD[ci][0];
-        semi[2] = CL_CHORD[ci][1];
-        semi[3] = CL_CHORD[ci][2];
-    } else if (algo == 0 || algo == 3) {
-        /* CLOUD / GLASS: smoothly spread unison -> 5th / octave harmonic cluster */
-        f32 s = C.chord;
-        semi[1] = (s > 0.35f) ? 7.0f * smooth01((s - 0.35f) * 1.54f) : 0.0f;
-        semi[2] = 12.0f * smooth01(s);
-        semi[3] = (s > 0.60f) ? 12.0f + 7.0f * smooth01((s - 0.60f) * 2.5f) : (12.0f * s);
-    } else if (algo == 2) {
-        /* JUNO: sub-octave + 3 detuned saws/pulses */
-        semi[0] = -12.0f;
-        semi[1] = 0.0f;
-        semi[2] = (C.chord > 0.5f) ? 12.0f : 0.0f;
-        semi[3] = 0.0f;
-    } else if (algo == 4) {
-        /* ORGAN: harmonic drawbar cluster 8', 4', 2-2/3', 2' */
-        semi[0] = 0.0f;
-        semi[1] = 12.0f;
-        semi[2] = 19.0195f;
-        semi[3] = 24.0f;
-    } else if (algo == 5) {
-        /* DRONE: root + 5th + octave + sub-fifth shimmer */
-        semi[0] = 0.0f;
-        semi[1] = 7.0f;
-        semi[2] = 12.0f;
-        semi[3] = 12.0f + (C.chord > 0.5f ? 7.0f : 0.0f);
-    } else {
-        /* CHOIR: stacked root + octave + unison detuned */
-        semi[0] = 0.0f;
-        semi[1] = 0.0f;
-        semi[2] = 12.0f;
-        semi[3] = (C.chord > 0.65f) ? 7.0f : 0.0f;
-    }
-
     {
         /* Per-voice slow organic pitch drift */
         f32 dr_v = drift_amt * (0.6f * tsin(pd) + 0.4f * C.w_lfo1);
         f32 f_base = mtof(pitch + dr_v);
-        f32 det_off[4] = {-0.85f, -0.28f, 0.31f, 0.88f};
-        int k;
-        for (k = 0; k < 4; k++) {
-            f32 fk = f_base * exp2fx((semi[k] + det_off[k] * det_st) * (1.0f / 12.0f));
-            d[k] = minf(fk * b->isr, 0.43f);
-        }
-        dm = minf(f_base * (algo == 3 ? 3.0f : (algo == 6 ? 2.0f : 2.0f)) * b->isr, 0.43f);
+        d0 = minf((f_base * C.ratio[0]) * b->isr, 0.43f);
+        d1 = minf((f_base * C.ratio[1]) * b->isr, 0.43f);
+        d2 = minf((f_base * C.ratio[2]) * b->isr, 0.43f);
+        d3 = minf((f_base * C.ratio[3]) * b->isr, 0.43f);
+        dm = minf(f_base * (algo == 3 ? 3.0f : 2.0f) * b->isr, 0.43f);
         dd = (0.18f + 0.42f * v->r2 + 0.40f * C.drift) * b->isr;
     }
 
@@ -146,107 +144,102 @@ static void cluster_render_a(Voice *v, const Blk *b, f32 *out_l, f32 *out_r,
         f32 vx = clampf(C.chord * 4.0f + v->menv * b->menv_amt * 0.8f, 0.0f, 3.99f);
         int vi = (int)vx;
         f32 vf = vx - (f32)vi;
-        f32 f1 = lerpf(VOWEL_F1[vi], VOWEL_F1[vi + 1], vf);
-        f32 f2 = lerpf(VOWEL_F2[vi], VOWEL_F2[vi + 1], vf);
-        svf_set(&fm1, f1, 4.2f, b->isr);
-        svf_set(&fm2, f2, 5.0f, b->isr);
+        svf_set(&fm1, lerpf(VOWEL_F1[vi], VOWEL_F1[vi + 1], vf), 4.2f, b->isr);
+        svf_set(&fm2, lerpf(VOWEL_F2[vi], VOWEL_F2[vi + 1], vf), 5.0f, b->isr);
     }
 
-    for (i = 0; i < n; i++) {
-        f32 mod = tsin(pm);
-        f32 o[4], sl, sr;
+    {
+        f32 ca = C.ca, cb = C.cb;
 
-        switch (algo) {
-        case 0: /* CLOUD: warm FM-shimmer sine + triangle cloud */
-            o[0] = 0.65f * tsin(p0 + mod * sh_idx * 0.35f) + 0.35f * tri_wave(p0);
-            o[1] = 0.60f * tsin(p1 + mod * sh_idx * 0.45f) + 0.40f * tri_wave(p1);
-            o[2] = tsin(p2 + mod * sh_idx * 0.60f) * (0.45f + 0.55f * C.glow);
-            o[3] = tsin(p3 + mod * sh_idx * 0.70f) * (0.30f + 0.55f * C.glow);
-            break;
-        case 1: /* CHORD: lush 4-note PolyBLEP saw+sine blend */
-        {
-            f32 br = 0.25f + 0.70f * C.glow;
-            o[0] = lerpf(tsin(p0), saw_bl(p0, d[0]), br);
-            o[1] = lerpf(tsin(p1), saw_bl(p1, d[1]), br) * 0.85f;
-            o[2] = lerpf(tsin(p2), saw_bl(p2, d[2]), br) * 0.82f;
-            o[3] = lerpf(tsin(p3), saw_bl(p3, d[3]), br) * 0.78f;
-            break;
-        }
-        case 2: /* JUNO: fat sub + PWM + dual detuned PolyBLEP saws */
-        {
-            f32 pw = clampf(0.5f - 0.35f * C.chord + 0.12f * C.w_lfo2, 0.10f, 0.90f);
-            o[0] = 0.65f * pulse_bl(p0, d[0], 0.5f);
-            o[1] = saw_bl(p1, d[1]);
-            o[2] = pulse_bl(p2, d[2], pw);
-            o[3] = saw_bl(p3, d[3]);
-            break;
-        }
-        case 3: /* GLASS: crystalline FM overtone shimmer */
-            o[0] = tsin(p0 + mod * sh_idx * 0.85f);
-            o[1] = tsin(p1 - mod * sh_idx * 0.75f);
-            o[2] = tsin(p2 + mod * sh_idx * 1.15f) * 0.75f;
-            o[3] = tsin(p3 + tsin(p2) * sh_idx * 0.95f) * 0.65f;
-            break;
-        case 4: /* ORGAN: vintage stacked harmonic drawbars + FM click warmth */
-        {
-            f32 w2 = 0.30f + 0.70f * C.chord;
-            o[0] = tsin(p0 + 0.18f * mod * sh_idx);
-            o[1] = tsin(p1 + 0.14f * mod * sh_idx) * 0.78f;
-            o[2] = tsin(p2) * 0.55f * w2;
-            o[3] = tsin(p3) * 0.45f * w2;
-            break;
-        }
-        case 5: /* DRONE: dense evolving FM monolith */
-            o[0] = 0.6f * saw_bl(p0, d[0]) + 0.4f * tsin(p0 + mod * sh_idx * 0.6f);
-            o[1] = tsin(p1 + o[0] * sh_idx * 0.45f);
-            o[2] = saw_bl(p2, d[2]) * 0.65f;
-            o[3] = tsin(p3 + mod * sh_idx * 0.90f) * 0.65f;
-            break;
-        case 6: /* CHOIR: rich saw/FM stack fed into dual vowel formant filters + airy singer presence */
-        {
-            f32 raw_l = 0.45f * saw_bl(p0, d[0]) + 0.35f * saw_bl(p2, d[2]) + 0.25f * tsin(p1 + mod * sh_idx * 0.5f);
-            f32 raw_r = 0.45f * saw_bl(p1, d[1]) + 0.35f * saw_bl(p3, d[3]) + 0.25f * tsin(p0 + mod * sh_idx * 0.5f);
-            f32 lp1, lp2, b1l, b2l, b1r, b2r, hpl, hpr;
-            SVF_TICK(fm1, &v->s[8],  raw_l, lp1, b1l); (void)lp1;
-            SVF_TICK(fm2, &v->s[10], raw_l, lp2, b2l);
-            hpl = raw_l - lp2 - b2l * fm2.k;
-            SVF_TICK(fm1, &v->s[0],  raw_r, lp1, b1r); (void)lp1;
-            SVF_TICK(fm2, &v->s[2],  raw_r, lp2, b2r);
-            hpr = raw_r - lp2 - b2r * fm2.k;
-            o[0] = (b1l * 0.90f + b2l * 0.72f + hpl * (0.10f + 0.16f * C.glow) + raw_l * 0.12f);
-            o[1] = (b1r * 0.90f + b2r * 0.72f + hpr * (0.10f + 0.16f * C.glow) + raw_r * 0.12f);
-            o[2] = o[0] * 0.45f;
-            o[3] = o[1] * 0.45f;
-            break;
-        }
-        default: /* DREAM: warm nostalgic tape-wobble Lo-Fi chords */
-            o[0] = tape_sat((tri_wave(p0) * 0.7f + saw_bl(p0, d[0]) * 0.3f) * (1.0f + 0.5f * C.drift));
-            o[1] = tape_sat((tri_wave(p1) * 0.7f + saw_bl(p1, d[1]) * 0.3f) * (1.0f + 0.5f * C.drift)) * 0.85f;
-            o[2] = tape_sat(tsin(p2 + mod * sh_idx * 0.35f) * 1.15f) * 0.80f;
-            o[3] = tape_sat(tri_wave(p3) * 1.1f) * 0.72f;
-            break;
-        }
+        for (i = 0; i < n; i++) {
+            f32 mod = (algo != 1 && algo != 2) ? tsin(pm) : 0.0f;
+            f32 ms = mod * sh_idx;
+            f32 o0, o1, o2, o3, sl, sr;
 
-        /* Stereo fan-out controlled by K1 SPREAD */
-        {
-            f32 mid = 0.28f * (o[0] + o[1] + o[2] + o[3]);
-            f32 side = 0.32f * ((o[0] - o[3]) * 0.72f + (o[1] - o[2]) * 0.38f) * wid;
-            f32 lp, bp;
-            sl = mid + side;
-            sr = mid - side;
-            SVF_TICK(fl, &v->s[4], sl, lp, bp); (void)bp; sl = lp;
-            SVF_TICK(fl, &v->s[6], sr, lp, bp); (void)bp; sr = lp;
+            switch (algo) {
+            case 0: /* CLOUD: warm FM-shimmer sine + triangle cloud */
+                o0 = 0.65f * tsin(p0 + ms * 0.35f) + 0.35f * tri_wave(p0);
+                o1 = 0.60f * tsin(p1 + ms * 0.45f) + 0.40f * tri_wave(p1);
+                o2 = tsin(p2 + ms * 0.60f) * ca;
+                o3 = tsin(p3 + ms * 0.70f) * cb;
+                break;
+            case 1: /* CHORD: lush 4-note PolyBLEP saw+sine blend */
+                o0 = lerpf(tsin(p0), saw_bl(p0, d0), ca);
+                o1 = lerpf(tsin(p1), saw_bl(p1, d1), ca) * 0.85f;
+                o2 = lerpf(tsin(p2), saw_bl(p2, d2), ca) * 0.82f;
+                o3 = lerpf(tsin(p3), saw_bl(p3, d3), ca) * 0.78f;
+                break;
+            case 2: /* JUNO: fat sub + PWM + dual detuned PolyBLEP saws */
+                o0 = 0.65f * pulse_bl(p0, d0, 0.5f);
+                o1 = saw_bl(p1, d1);
+                o2 = pulse_bl(p2, d2, ca);
+                o3 = saw_bl(p3, d3);
+                break;
+            case 3: /* GLASS: crystalline FM overtone shimmer */
+                o0 = tsin(p0 + ms * 0.85f);
+                o1 = tsin(p1 - ms * 0.75f);
+                o2 = tsin(p2 + ms * 1.15f) * 0.75f;
+                o3 = tsin(p3 + tsin(p2) * sh_idx * 0.95f) * 0.65f;
+                break;
+            case 4: /* ORGAN: vintage stacked harmonic drawbars + FM click warmth */
+                o0 = tsin(p0 + 0.18f * mod * sh_idx);
+                o1 = tsin(p1 + 0.14f * mod * sh_idx) * 0.78f;
+                o2 = tsin(p2) * 0.55f * ca;
+                o3 = tsin(p3) * 0.45f * ca;
+                break;
+            case 5: /* DRONE: dense evolving FM monolith */
+                o0 = 0.6f * saw_bl(p0, d0) + 0.4f * tsin(p0 + ms * 0.6f);
+                o1 = tsin(p1 + o0 * sh_idx * 0.45f);
+                o2 = saw_bl(p2, d2) * 0.65f;
+                o3 = tsin(p3 + ms * 0.90f) * 0.65f;
+                break;
+            case 6: /* CHOIR: rich saw/FM stack fed into dual vowel formant filters + airy singer presence */
+            {
+                f32 msh = ms * 0.5f;
+                f32 raw_l = 0.45f * saw_bl(p0, d0) + 0.35f * saw_bl(p2, d2) + 0.25f * tsin(p1 + msh);
+                f32 raw_r = 0.45f * saw_bl(p1, d1) + 0.35f * saw_bl(p3, d3) + 0.25f * tsin(p0 + msh);
+                f32 lp1, lp2, b1l, b2l, b1r, b2r, hpl, hpr;
+                SVF_TICK(fm1, &v->s[8],  raw_l, lp1, b1l); (void)lp1;
+                SVF_TICK(fm2, &v->s[10], raw_l, lp2, b2l);
+                hpl = raw_l - lp2 - b2l * fm2.k;
+                SVF_TICK(fm1, &v->s[0],  raw_r, lp1, b1r); (void)lp1;
+                SVF_TICK(fm2, &v->s[2],  raw_r, lp2, b2r);
+                hpr = raw_r - lp2 - b2r * fm2.k;
+                o0 = (b1l * 0.90f + b2l * 0.72f + hpl * ca + raw_l * 0.12f);
+                o1 = (b1r * 0.90f + b2r * 0.72f + hpr * ca + raw_r * 0.12f);
+                o2 = o0 * 0.45f;
+                o3 = o1 * 0.45f;
+                break;
+            }
+            default: /* DREAM: warm nostalgic tape-wobble Lo-Fi chords */
+                o0 = tape_sat((tri_wave(p0) * 0.7f + saw_bl(p0, d0) * 0.3f) * ca);
+                o1 = tape_sat((tri_wave(p1) * 0.7f + saw_bl(p1, d1) * 0.3f) * ca) * 0.85f;
+                o2 = tape_sat(tsin(p2 + ms * 0.35f) * 1.15f) * 0.80f;
+                o3 = tape_sat(tri_wave(p3) * 1.1f) * 0.72f;
+                break;
+            }
+
+            /* Stereo fan-out controlled by K1 SPREAD */
+            {
+                f32 mid = 0.28f * (o0 + o1 + o2 + o3);
+                f32 side = 0.32f * ((o0 - o3) * 0.72f + (o1 - o2) * 0.38f) * wid;
+                f32 lp, bp;
+                sl = mid + side;
+                sr = mid - side;
+                SVF_TICK(fl, &v->s[4], sl, lp, bp); (void)bp; sl = lp;
+                SVF_TICK(fl, &v->s[6], sr, lp, bp); (void)bp; sr = lp;
+            }
+
+            out_l[i] = sl * swell;
+            out_r[i] = sr * swell;
+
+            p0 += d0; if (p0 >= 1.0f) p0 -= 1.0f;
+            p1 += d1; if (p1 >= 1.0f) p1 -= 1.0f;
+            p2 += d2; if (p2 >= 1.0f) p2 -= 1.0f;
+            p3 += d3; if (p3 >= 1.0f) p3 -= 1.0f;
+            pm += dm; if (pm >= 1.0f) pm -= 1.0f;
+            pd += dd; if (pd >= 1.0f) pd -= 1.0f;
         }
-
-        out_l[i] = sl * swell;
-        out_r[i] = sr * swell;
-
-        p0 += d[0]; if (p0 >= 1.0f) p0 -= 1.0f;
-        p1 += d[1]; if (p1 >= 1.0f) p1 -= 1.0f;
-        p2 += d[2]; if (p2 >= 1.0f) p2 -= 1.0f;
-        p3 += d[3]; if (p3 >= 1.0f) p3 -= 1.0f;
-        pm += dm;   if (pm >= 1.0f) pm -= 1.0f;
-        pd += dd;   if (pd >= 1.0f) pd -= 1.0f;
     }
 
     v->ph[0] = p0; v->ph[1] = p1; v->ph[2] = p2; v->ph[3] = p3; v->ph[4] = pm; v->ph[5] = pd;

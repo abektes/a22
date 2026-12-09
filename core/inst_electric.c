@@ -32,7 +32,7 @@ static const EAlgo EA[NALGO] = {
 static struct {
     int algo;
     f32 bark, tine, trem, warmth;
-    f32 trem_l, trem_r, rot_ph, wow, kd;
+    f32 trem_l, trem_r, rot_l, rot_r, wow, kd, lpk;
 } E;
 static f32 trem_ph, wow_ph, flut_ph, elec_t_was;
 
@@ -40,7 +40,7 @@ static void elec_block(const Blk *b)
 {
     f32 dt = b->step;
     f32 rate = (b->algo == 4) ? (1.2f + 5.6f * b->k[2]) : (2.6f + 3.8f * b->k[2]);
-    f32 tr, dp;
+    f32 tr, dp, cut;
     E.algo = b->algo & 7;
     E.bark = b->k[0];
     E.tine = b->k[1];
@@ -52,13 +52,19 @@ static void elec_block(const Blk *b)
     trem_ph = fractf(trem_ph + rate * dt);
     wow_ph = fractf(wow_ph + 0.58f * dt);
     flut_ph = fractf(flut_ph + 5.9f * dt);
-    E.rot_ph = trem_ph;
+    if (E.algo == 4) {
+        f32 rs = 0.15f * tsin(trem_ph + 0.15f);
+        E.rot_l = 0.85f + rs;
+        E.rot_r = 0.85f - rs;
+    }
     tr = tsin(trem_ph);
     dp = E.trem * 0.72f;
     E.trem_l = 1.0f - dp * (0.5f + 0.5f * tr);
     E.trem_r = 1.0f - dp * (0.5f - 0.5f * tr);
     E.wow = (E.algo == 7) ? (0.04f + 0.35f * E.warmth) * (0.65f * tsin(wow_ph) + 0.2f * tsin(flut_ph)) : 0.0f;
     E.kd = EA[E.algo].dec > 0.0f ? 1.0f - onepole_k(EA[E.algo].dec, b->sr / (f32)CTRL) : 1.0f;
+    cut = 14000.0f * exp2fx(-E.warmth * 3.8f);
+    E.lpk = onepole_k(1.0f / (H1_TAU * cut), b->sr);
 }
 
 static void elec_note(Voice *v, const Blk *b)
@@ -91,8 +97,7 @@ static void elec_render_a(Voice *v, const Blk *b, f32 *out_l, f32 *out_r,
     f32 p0 = v->ph[0], p1 = v->ph[1], p2 = v->ph[2], p3 = v->ph[3], p4 = v->ph[4];
     f32 d1 = d0, d2 = d0, d3 = d0, d4 = d0;
     f32 amp = a->att > 0.0f ? sat(v->age / a->att) : 1.0f;
-    f32 cut = 14000.0f * exp2fx(-E.warmth * 3.8f);
-    f32 lpk = onepole_k(1.0f / (H1_TAU * cut), b->sr);
+    f32 lpk = E.lpk;
     f32 lpl = v->s[4], lpr = v->s[5];
     int i;
 
@@ -137,82 +142,97 @@ static void elec_render_a(Voice *v, const Blk *b, f32 *out_l, f32 *out_r,
         break;
     }
 
-    for (i = 0; i < n; i++) {
-        f32 xl = 0.0f, xr = 0.0f;
-        switch (algo) {
-        case 0: /* RHODES */
-        case 7: /* TAPE */ {
-            f32 mod = bark * key * (0.20f + 0.80f * body) * 0.55f * tsin(p0);
-            f32 bell = tine * hit * (0.55f * tsin(p2) + 0.45f * hit * tsin(p3));
-            xl = tsin(p0 + mod) + bell;
-            xr = tsin(p1 + mod * 0.96f) + bell * 0.92f;
-            if (algo == 7) {
-                f32 nz = noise_s(&v->u[0]) * 0.015f * E.warmth;
-                xl = softclip(xl * (1.0f + 0.6f * E.warmth)) + nz;
-                xr = softclip(xr * (1.0f + 0.6f * E.warmth)) + nz;
-            }
-            break;
-        }
-        case 1: /* WURLI: asymmetric reed bite + 4x/9x metallic attack ping */ {
-            f32 m = bark * (0.18f + 0.82f * hit) * 0.38f;
-            f32 reed;
-            fb = tsin(p0 + m * fb + 0.30f * body * bark * tsin(p1));
-            reed = fb + 0.16f * E.bark * fb * fb + tine * 0.35f * hit * tsin(p2) + 0.14f * hit * hit * tsin(p3);
-            xl = softclip(reed * (1.0f + 0.82f * E.bark));
-            xr = softclip((reed - 0.08f * hit * tsin(p2)) * (1.0f + 0.78f * E.bark));
-            break;
-        }
-        case 2: /* DX-EP */ {
-            f32 m = bark * key * (0.28f + 0.72f * body) * 0.55f;
-            xl = 0.72f * tsin(p0 + m * tsin(p2)) + 0.32f * tine * hit * tsin(p3 + 0.25f * tsin(p2));
-            xr = 0.72f * tsin(p1 + m * tsin(p2)) + 0.32f * tine * hit * tsin(p4 + 0.25f * tsin(p2));
-            break;
-        }
-        case 3: /* CLAV */ {
-            f32 x = tsin(p0 + bark * (0.35f + 0.95f * body) * tsin(p1))
-                  + 0.42f * body * tsin(p2 + 0.5f * bark * tsin(p0))
-                  + 0.28f * tine * hit * tsin(p3);
-            xl = softclip(x * 1.45f) * 0.78f;
-            xr = xl;
-            break;
-        }
-        case 4: /* ORGAN (B3 Drawbar + Key Click + Stereo Rotary) */ {
-            f32 click = hit * hit * noise_s(&v->u[0]) * 0.25f * tine;
-            f32 drw = 0.45f * tsin(p1) + 0.55f * tsin(p0) + (0.22f + 0.38f * E.bark) * tsin(p2)
-                    + (0.18f + 0.35f * E.tine) * tsin(p3) + 0.22f * E.tine * tsin(p4) + click;
-            drw = softclip(drw * (1.0f + 1.2f * E.bark)) * 0.72f;
-            xl = drw * (0.85f + 0.15f * tsin(E.rot_ph + 0.15f));
-            xr = drw * (0.85f - 0.15f * tsin(E.rot_ph + 0.15f));
-            break;
-        }
-        case 5: /* FELT: low-passed wooden felt hammer thud + stretched partials */ {
-            f32 h_lp = v->s[3] + 0.16f * (noise_s(&v->u[0]) - v->s[3]);
-            f32 thump = hit * hit * h_lp * 0.44f * (0.35f + E.tine);
-            f32 hi = (0.38f + 0.18f * E.bark) * body * tsin(p1) + 0.20f * body * body * tsin(p2) + 0.10f * hit * tsin(p3);
-            v->s[3] = h_lp;
-            xl = 0.76f * tsin(p0) + hi + thump;
-            xr = 0.76f * tsin(p4) + hi * 0.94f + thump;
-            break;
-        }
-        default: /* 6 VIBES: resonant aluminum bar + 4x/10x overtone + stereo motor shimmer */ {
-            f32 ov = 0.34f * tine * hit * tsin(p1) + 0.14f * tine * hit * hit * tsin(p2);
-            xl = tsin(p0) + ov;
-            xr = tsin(p0 + 0.015f * E.trem) + ov * 0.92f;
-            break;
-        }
-        }
-        xl = xl * 0.65f * amp * (a->dec > 0.0f ? body : 1.0f) * E.trem_l;
-        xr = xr * 0.65f * amp * (a->dec > 0.0f ? body : 1.0f) * E.trem_r;
-        lpl += (xl - lpl) * lpk;
-        lpr += (xr - lpr) * lpk;
-        out_l[i] = lpl;
-        out_r[i] = lpr;
+    {
+        f32 trem_l = E.trem_l, trem_r = E.trem_r;
+        f32 b_env = a->dec > 0.0f ? body : 1.0f;
+        f32 s3 = v->s[3];
+        uint32_t rng = v->u[0];
 
-        p0 += d0; if (p0 >= 1.0f) p0 -= 1.0f;
-        p1 += d1; if (p1 >= 1.0f) p1 -= 1.0f;
-        p2 += d2; if (p2 >= 1.0f) p2 -= 1.0f;
-        p3 += d3; if (p3 >= 1.0f) p3 -= 1.0f;
-        p4 += d4; if (p4 >= 1.0f) p4 -= 1.0f;
+        for (i = 0; i < n; i++) {
+            f32 xl = 0.0f, xr = 0.0f;
+            switch (algo) {
+            case 0: /* RHODES */
+            case 7: /* TAPE */ {
+                f32 mod = bark * key * (0.20f + 0.80f * body) * 0.55f * tsin(p0);
+                f32 bell = tine * hit * (0.55f * tsin(p2) + 0.45f * hit * tsin(p3));
+                xl = tsin(p0 + mod) + bell;
+                xr = tsin(p1 + mod * 0.96f) + bell * 0.92f;
+                if (algo == 7) {
+                    f32 ew = E.warmth, nz = noise_s(&rng) * 0.015f * ew;
+                    xl = softclip(xl * (1.0f + 0.6f * ew)) + nz;
+                    xr = softclip(xr * (1.0f + 0.6f * ew)) + nz;
+                }
+                break;
+            }
+            case 1: /* WURLI: asymmetric reed bite + 4x/9x metallic attack ping */ {
+                f32 eb = E.bark, s2 = tsin(p2), reed;
+                f32 m = bark * (0.18f + 0.82f * hit) * 0.38f;
+                fb = tsin(p0 + m * fb + 0.30f * body * bark * tsin(p1));
+                reed = fb + 0.16f * eb * fb * fb + tine * 0.35f * hit * s2 + 0.14f * hit * hit * tsin(p3);
+                xl = softclip(reed * (1.0f + 0.82f * eb));
+                xr = softclip((reed - 0.08f * hit * s2) * (1.0f + 0.78f * eb));
+                break;
+            }
+            case 2: /* DX-EP */ {
+                f32 s2 = tsin(p2);
+                f32 ms2 = bark * key * (0.28f + 0.72f * body) * 0.55f * s2;
+                f32 qs2 = 0.25f * s2, th2 = 0.32f * tine * hit;
+                xl = 0.72f * tsin(p0 + ms2) + th2 * tsin(p3 + qs2);
+                xr = 0.72f * tsin(p1 + ms2) + th2 * tsin(p4 + qs2);
+                break;
+            }
+            case 3: /* CLAV */ {
+                f32 m = bark * (0.35f + 0.95f * body);
+                f32 x = tsin(p0 + m * tsin(p1))
+                      + 0.42f * body * tsin(p2 + 0.5f * bark * tsin(p0))
+                      + 0.28f * tine * hit * tsin(p3);
+                xl = softclip(x * 1.45f) * 0.78f;
+                xr = xl;
+                break;
+            }
+            case 4: /* ORGAN (B3 Drawbar + Key Click + Stereo Rotary) */ {
+                f32 eb = E.bark, et = E.tine;
+                f32 click = hit * hit * noise_s(&rng) * 0.25f * tine;
+                f32 drw = 0.45f * tsin(p1) + 0.55f * tsin(p0) + (0.22f + 0.38f * eb) * tsin(p2)
+                        + (0.18f + 0.35f * et) * tsin(p3) + 0.22f * et * tsin(p4) + click;
+                drw = softclip(drw * (1.0f + 1.2f * eb)) * 0.72f;
+                xl = drw * E.rot_l;
+                xr = drw * E.rot_r;
+                break;
+            }
+            case 5: /* FELT: low-passed wooden felt hammer thud + stretched partials */ {
+                f32 h_lp = s3 + 0.16f * (noise_s(&rng) - s3);
+                f32 thump = hit * hit * h_lp * 0.44f * (0.35f + E.tine);
+                f32 hi = (0.38f + 0.18f * E.bark) * body * tsin(p1)
+                       + 0.20f * body * body * tsin(p2) + 0.10f * hit * tsin(p3);
+                s3 = h_lp;
+                xl = 0.76f * tsin(p0) + hi + thump;
+                xr = 0.76f * tsin(p4) + hi * 0.94f + thump;
+                break;
+            }
+            default: /* 6 VIBES: resonant aluminum bar + 4x/10x overtone + stereo motor shimmer */ {
+                f32 ov = 0.34f * tine * hit * tsin(p1) + 0.14f * tine * hit * hit * tsin(p2);
+                xl = tsin(p0) + ov;
+                xr = tsin(p0 + 0.015f * E.trem) + ov * 0.92f;
+                break;
+            }
+            }
+            xl = xl * 0.65f * amp * b_env * trem_l;
+            xr = xr * 0.65f * amp * b_env * trem_r;
+            lpl += (xl - lpl) * lpk;
+            lpr += (xr - lpr) * lpk;
+            out_l[i] = lpl;
+            out_r[i] = lpr;
+
+            p0 += d0; if (p0 >= 1.0f) p0 -= 1.0f;
+            p1 += d1; if (p1 >= 1.0f) p1 -= 1.0f;
+            p2 += d2; if (p2 >= 1.0f) p2 -= 1.0f;
+            p3 += d3; if (p3 >= 1.0f) p3 -= 1.0f;
+            p4 += d4; if (p4 >= 1.0f) p4 -= 1.0f;
+        }
+
+        v->s[3] = s3;
+        v->u[0] = rng;
     }
 
     v->ph[0] = p0; v->ph[1] = p1; v->ph[2] = p2; v->ph[3] = p3; v->ph[4] = p4;

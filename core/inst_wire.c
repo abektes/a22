@@ -45,15 +45,21 @@ static const StrAlgo SA[NALGO] = {
 static struct {
     int algo;
     f32 damp, pluck, body, tens;
+    f32 t60, koto_d;
+    Svf body_f;
 } ST;
 
 static void string_block(const Blk *b)
 {
+    const StrAlgo *a = &SA[b->algo & 7];
     ST.algo  = b->algo & 7;
     ST.damp  = b->k[0];
     ST.pluck = b->k[1];
     ST.body  = b->k[2];
     ST.tens  = b->k[3];
+    ST.t60   = (1.1f + 7.2f * ST.damp * ST.damp) * (a->dec > 0.996f ? 1.45f : 1.0f);
+    ST.koto_d = 1.0f - onepole_k(0.055f, b->sr / (f32)CTRL);
+    svf_set(&ST.body_f, clampf(a->body_hz * (0.75f + 0.65f * ST.body), 90.0f, 1800.0f), 1.9f + 1.8f * ST.body, b->isr);
 }
 
 /* How far behind its write position a new note can read before it has written there itself: its delay at the lowest
@@ -105,7 +111,7 @@ static void string_note(Voice *v, const Blk *b)
     v->s[7] = 0.0f;                          /* bow ramp */
 }
 
-static void string_render(Voice *v, const Blk *b, f32 *out_l, f32 *out_r, int n)
+H1_HOT static void string_render(Voice *v, const Blk *b, f32 *out_l, f32 *out_r, int n)
 {
     const StrAlgo *a = &SA[ST.algo];
     int16_t *ks = ks_buf[v->idx & 7];
@@ -141,8 +147,7 @@ static void string_render(Voice *v, const Blk *b, f32 *out_l, f32 *out_r, int n)
 
     /* Decay per round trip compensated for pitch (rich full-bodied sustain) */
     {
-        f32 t60 = (1.1f + 7.2f * ST.damp * ST.damp) * (a->dec > 0.996f ? 1.45f : 1.0f);
-        f32 per_loop = exp2fx(-10.0f / maxf(t60 * f, 4.0f));
+        f32 per_loop = exp2fx(-10.0f / maxf(ST.t60 * f, 4.0f));
         fb_g = clampf(per_loop, 0.94f, 0.9990f);
         if (!v->gate && a->bowed) fb_g = minf(fb_g, 0.993f);
     }
@@ -156,96 +161,104 @@ static void string_render(Voice *v, const Blk *b, f32 *out_l, f32 *out_r, int n)
     tap_off_r = (uint32_t)iclamp((int)(D * 0.67f), 1, (int)(KS_MAX - 2u));
     pick_comb = (uint32_t)iclamp((int)(D * (0.08f + 0.38f * ST.pluck)), 1, (int)(KS_MAX - 2u));
 
-    svf_set(&body_f, clampf(a->body_hz * (0.75f + 0.65f * ST.body), 90.0f, 1800.0f), 1.9f + 1.8f * ST.body, b->isr);
+    body_f = ST.body_f;
 
-    for (i = 0; i < n; i++) {
-        f32 exc = 0.0f;
-        f32 r_raw, ap, y, y_dc, tl, tr, bl, br;
+    {
+        f32 st_plk = ST.pluck, st_tens = ST.tens;
+        f32 plk_fm = 0.4f + 1.5f * st_plk, ex_cut = 0.14f + 0.72f * st_plk;
+        f32 plk_c1 = 0.42f + 0.32f * st_plk, plk_c2 = 0.68f + 0.35f * st_plk;
+        f32 bow_cut = 0.08f + 0.28f * st_plk, bow_g = 0.45f + 0.75f * st_plk, bow_r = v->s[7];
+        f32 damp_b = 1.0f - damp_a;
+        f32 buzz_drv = 1.0f + 2.2f * buzz, buzz_q = 0.12f * buzz, buzz_m = buzz * 0.45f;
+        f32 p_mix = 0.25f * st_plk, sym_k = (ST.algo == 1 ? 0.55f : 0.30f);
+        f32 wid = 0.20f + 0.80f * ST.body, dry_k = 1.0f - body_mix * 0.35f;
+        int bowed_on = (a->bowed && v->gate);
 
-        /* 1) Synthesized FM + noise pluck / bow exciter */
-        if (exc_left > 0u) {
-            f32 u = (f32)exc_left / (f32)exc_len;         /* 1 -> 0 across burst */
-            f32 win = 4.0f * u * (1.0f - u);              /* smooth parabolic envelope */
-            f32 nz = noise_s(&rng);
-            f32 fm_hit = tsin(p0 + tsin(p1) * (0.4f + 1.5f * ST.pluck));
-            f32 ex_cut = 0.14f + 0.72f * ST.pluck;
-            ex_lp += ex_cut * (nz - ex_lp);
-            exc = (ex_lp * (0.42f + 0.32f * ST.pluck) + fm_hit * (0.68f + 0.35f * ST.pluck)) * win * vel * 0.92f;
-            exc_left--;
-        }
-        if (a->bowed && v->gate) {
-            f32 bow_r = v->s[7];
-            f32 nz = noise_s(&rng);
-            bow_r += (1.0f - bow_r) * 0.00055f;
-            v->s[7] = bow_r;
-            ex_lp += (0.08f + 0.28f * ST.pluck) * (nz - ex_lp);
-            /* Nonlinear stick-slip bow drive coupled to string fundamental */
-            exc += (ex_lp * 0.16f + tsin(p0 + 0.55f * tsin(p1)) * 0.055f) * bow_r * vel * (0.45f + 0.75f * ST.pluck);
-        }
+        for (i = 0; i < n; i++) {
+            f32 exc = 0.0f;
+            f32 r_raw, ap, y, y_dc, tl, tr, bl, br;
 
-        /* 2) Read fractional delay line with Thiran allpass */
-        r_raw = (f32)ks[(wp - di) & KS_MASK] * (1.0f / 16384.0f);
-        ap = eta * (r_raw - ap_y) + ap_x;
-        ap_x = r_raw;
-        ap_y = ap;
+            /* 1) Synthesized FM + noise pluck / bow exciter */
+            if (exc_left > 0u) {
+                f32 u = (f32)exc_left / (f32)exc_len;         /* 1 -> 0 across burst */
+                f32 win = 4.0f * u * (1.0f - u);              /* smooth parabolic envelope */
+                f32 nz = noise_s(&rng);
+                f32 fm_hit = tsin(p0 + tsin(p1) * plk_fm);
+                ex_lp += ex_cut * (nz - ex_lp);
+                exc = (ex_lp * plk_c1 + fm_hit * plk_c2) * win * vel * 0.92f;
+                exc_left--;
+            }
+            if (bowed_on) {
+                f32 nz = noise_s(&rng);
+                bow_r += (1.0f - bow_r) * 0.00055f;
+                ex_lp += bow_cut * (nz - ex_lp);
+                /* Nonlinear stick-slip bow drive coupled to string fundamental */
+                exc += (ex_lp * 0.16f + tsin(p0 + 0.55f * tsin(p1)) * 0.055f) * bow_r * vel * bow_g;
+            }
 
-        /* 3) 2-tap FIR string damping (exact phase delay = damp_a) */
-        y = (1.0f - damp_a) * ap + damp_a * lp_prev;
-        lp_prev = ap;
+            /* 2) Read fractional delay line with Thiran allpass */
+            r_raw = (f32)ks[(wp - di) & KS_MASK] * (1.0f / 16384.0f);
+            ap = eta * (r_raw - ap_y) + ap_x;
+            ap_x = r_raw;
+            ap_y = ap;
 
-        /* 4) Optional sitar jawari bridge buzz / harmonic nonlinearity */
-        if (buzz > 0.01f)
-            y = lerpf(y, softclip(y * (1.0f + 2.2f * buzz) + 0.12f * buzz * y * y), buzz * 0.45f);
+            /* 3) 2-tap FIR string damping (exact phase delay = damp_a) */
+            y = damp_b * ap + damp_a * lp_prev;
+            lp_prev = ap;
 
-        /* 5) Feedback gain + lossless-in-passband DC blocker + safety clamp */
-        y = y * fb_g + exc;
-        y_dc = y - dc_x + 0.9990f * dc_y;
-        dc_x = y;
-        dc_y = y_dc;
-        if (absf(dc_y) < 1e-12f) dc_y = 0.0f;
-        y = clampf(y_dc, -1.85f, 1.85f);
+            /* 4) Optional sitar jawari bridge buzz / harmonic nonlinearity */
+            if (buzz > 0.01f)
+                y = lerpf(y, softclip(y * buzz_drv + buzz_q * y * y), buzz_m);
 
-        ks[wp] = (int16_t)clampf(y * 16384.0f, -32700.0f, 32700.0f);
+            /* 5) Feedback gain + lossless-in-passband DC blocker + safety clamp */
+            y = y * fb_g + exc;
+            y_dc = y - dc_x + 0.9990f * dc_y;
+            dc_x = y;
+            dc_y = y_dc;
+            if (absf(dc_y) < 1e-12f) dc_y = 0.0f;
+            y = clampf(y_dc, -1.85f, 1.85f);
 
-        /* 6) Dual stereo pickup tapping + direct plectrum transient + pick-position comb notch + sympathetic shimmer */
-        tl = (f32)ks[(wp - tap_off_l) & KS_MASK] * (1.0f / 16384.0f) + exc * 0.24f;
-        tr = (f32)ks[(wp - tap_off_r) & KS_MASK] * (1.0f / 16384.0f) + exc * 0.20f;
-        {
-            f32 notch = (f32)ks[(wp - pick_comb) & KS_MASK] * (1.0f / 16384.0f);
-            f32 p_mix = 0.25f * ST.pluck;
-            tl = tl - notch * p_mix;
-            tr = tr - notch * p_mix * 0.7f;
-        }
-        if (ST.tens > 0.05f) {
-            f32 sym = tsin(p_sym) * absf(y) * ST.tens * (ST.algo == 1 ? 0.55f : 0.30f);
-            tl += sym;
-            tr -= sym * 0.85f;
-        }
+            ks[wp] = (int16_t)clampf(y * 16384.0f, -32700.0f, 32700.0f);
 
-        /* 7) Acoustic soundboard body resonator (stereo bandpass + low-end wooden cavity thump) */
-        {
-            f32 lpl, lpr;
-            SVF_TICK(body_f, &v->s[8],  tl, lpl, bl);
-            SVF_TICK(body_f, &v->s[10], tr, lpr, br);
+            /* 6) Dual stereo pickup tapping + direct plectrum transient + pick-position comb notch + sympathetic shimmer */
+            tl = (f32)ks[(wp - tap_off_l) & KS_MASK] * (1.0f / 16384.0f) + exc * 0.24f;
+            tr = (f32)ks[(wp - tap_off_r) & KS_MASK] * (1.0f / 16384.0f) + exc * 0.20f;
             {
-                f32 wid = 0.20f + 0.80f * ST.body;
-                f32 xl = tl * (1.0f - body_mix * 0.35f) + (bl * 1.15f + lpl * 0.24f) * body_mix;
-                f32 xr = tr * (1.0f - body_mix * 0.35f) + (br * 1.15f + lpr * 0.24f) * body_mix;
-                f32 mid = 0.5f * (xl + xr), side = 0.5f * (xl - xr) * wid;
+                f32 notch = (f32)ks[(wp - pick_comb) & KS_MASK] * (1.0f / 16384.0f);
+                tl = tl - notch * p_mix;
+                tr = tr - notch * p_mix * 0.7f;
+            }
+            if (st_tens > 0.05f) {
+                f32 sym = tsin(p_sym) * absf(y) * st_tens * sym_k;
+                tl += sym;
+                tr -= sym * 0.85f;
+            }
+
+            /* 7) Acoustic soundboard body resonator (stereo bandpass + low-end wooden cavity thump) */
+            {
+                f32 lpl, lpr, xl, xr, mid, side;
+                SVF_TICK(body_f, &v->s[8],  tl, lpl, bl);
+                SVF_TICK(body_f, &v->s[10], tr, lpr, br);
+                xl = tl * dry_k + (bl * 1.15f + lpl * 0.24f) * body_mix;
+                xr = tr * dry_k + (br * 1.15f + lpr * 0.24f) * body_mix;
+                mid = 0.5f * (xl + xr);
+                side = 0.5f * (xl - xr) * wid;
                 out_l[i] = mid + side;
                 out_r[i] = mid - side;
             }
+
+            wp = (wp + 1u) & KS_MASK;
+            p0 += d_fm0; if (p0 >= 1.0f) p0 -= 1.0f;
+            p1 += d_fm1; if (p1 >= 1.0f) p1 -= 1.0f;
+            p_sym += d_sym; if (p_sym >= 1.0f) p_sym -= 1.0f;
         }
 
-        wp = (wp + 1u) & KS_MASK;
-        p0 += d_fm0; if (p0 >= 1.0f) p0 -= 1.0f;
-        p1 += d_fm1; if (p1 >= 1.0f) p1 -= 1.0f;
-        p_sym += d_sym; if (p_sym >= 1.0f) p_sym -= 1.0f;
+        v->s[7] = bow_r;
     }
 
     v->u[0] = rng; v->u[1] = wp; v->u[2] = exc_left;
     v->s[0] = lp_prev; v->s[1] = ap_y; v->s[2] = ap_x; v->s[3] = dc_x; v->s[4] = dc_y; v->s[5] = ex_lp;
-    v->s[6] *= 1.0f - onepole_k(0.055f, b->sr / (f32)n);
+    v->s[6] *= ST.koto_d;
     v->ph[0] = p0; v->ph[1] = p1; v->ph[2] = p_sym;
 }
 
